@@ -1,0 +1,838 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage{cvpr}
+\raggedbottom
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage[pagebackref,breaklinks,colorlinks,citecolor=cvprblue,linkcolor=cvprblue,urlcolor=cvprblue]{hyperref}
+
+\newcommand{\method}{\textsc{GraphMem}}
+\newcommand{\idf}{\mathrm{IDF1}}
+\newcommand{\idfcov}{\mathrm{IDF1}_{\mathrm{cov}}}
+\newcommand{\idfall}{\mathrm{IDF1}_{\mathrm{all}}}
+\newcommand{\mpcl}{\mathrm{mPCL}}
+\newcommand{\hota}{\mathrm{HOTA}}
+\newcommand{\assa}{\mathrm{AssA}}
+\newcommand{\ourrow}{\rowcolor{cvprblue!10}}
+\newcommand{\sigup}{\textsuperscript{\textcolor{cvprgreen}{$\uparrow$}}}
+\newcommand{\sigdn}{\textsuperscript{\textcolor{cvprred}{$\downarrow$}}}
+\newcommand{\sigeq}{\textsuperscript{\textcolor{black!55}{$=$}}}
+
+\title{\method: Online Object Persistence in Egocentric Video\\Without 3D Reconstruction}
+
+\author{
+Taehyun Park \qquad Hojeong Lee\\
+Department of Computer Sciences, University of Wisconsin--Madison\\
+{\tt\small CS566 Computer Vision}
+}
+
+\begin{document}
+
+% ============================================================================
+% TITLE + PAGE-1 TEASER (CVPR STYLE)
+% ============================================================================
+\twocolumn[{%
+\renewcommand\twocolumn[1][]{#1}%
+\maketitle
+\begin{center}
+\vspace{-14pt}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\small]
+
+% =========================================================
+% PANEL (a): Accuracy vs. Log Post-Detection Time (P04_02)
+% =========================================================
+\begin{scope}[shift={(0,0)}]
+  % Plot frame: x in [0, 7.6] maps log10(t) in [1.4, 4.6] -> x = (log10(t) - 1.4) * 2.375
+  % y in [0, 3.75] maps IDF1_cov in [62, 80] -> y = (val - 62) * (3.75 / 18) = (val - 62) * 0.2083
+  \fill[cvprblue!5] (0, 2.29) rectangle (2.6, 3.75);
+
+  % Gridlines
+  \foreach \yval/\ylbl in {65/65, 70/70, 75/75, 80/80} {
+    \pgfmathsetmacro{\yy}{(\yval-62)*0.2083}
+    \draw[black!12, thin] (0,\yy) -- (7.6,\yy);
+    \node[anchor=east, font=\sffamily\footnotesize] at (-0.06,\yy) {\ylbl};
+  }
+  % x ticks: 50s (1.699), 100s (2.0), 1000s (3.0), 10000s (4.0)
+  \foreach \tlog/\tlbl in {1.699/50\,s, 2.0/100\,s, 3.0/1{,}000\,s, 4.0/10{,}000\,s} {
+    \pgfmathsetmacro{\xx}{(\tlog-1.4)*2.375}
+    \draw[black!12, thin] (\xx,0) -- (\xx,3.75);
+    \draw[black!60] (\xx,0) -- (\xx,-0.09);
+    \node[anchor=north, font=\sffamily\footnotesize] at (\xx,-0.09) {\tlbl};
+  }
+  % Axes
+  \draw[black!75, thick] (0,0) -- (7.6,0);
+  \draw[black!75, thick] (0,0) -- (0,3.75);
+
+  % Axis titles
+  \node[font=\sffamily\bfseries\small, anchor=south] at (3.8, 3.84) {(a) Open-World Accuracy vs.\ Post-Detection Time (\texttt{P04\_02})};
+  \node[font=\sffamily\footnotesize, anchor=north] at (3.8, -0.45) {Post-detection time on longest video (3D + assoc., s, log scale)};
+  \node[font=\sffamily\footnotesize, rotate=90, anchor=south] at (-0.56, 1.88) {EPIC Open-World $\idfcov$};
+
+  % Reference dashed line at offline WF (76.3 -> y=2.979)
+  \draw[cvprred!45, dashed, thin] (0, 2.979) -- (7.6, 2.979);
+
+  % Point 1: GraphMem: t=72s (x=1.086), y=76.7 -> 3.062
+  \fill[cvprblue] (1.086, 3.062) circle (4.6pt);
+  \draw[white, thick] (1.086, 3.062) circle (4.6pt);
+  \node[anchor=west, align=left, font=\sffamily\footnotesize, text=cvprblue!95!black] at (1.32, 3.46) {\textbf{GraphMem (ours)}\\{\scriptsize 72\,s $\cdot$ 0\,s 3D $\cdot$ online (med.\ 1.5\,s)}};
+
+  % Point 2: WF streaming TTT3R: t=1354s (x=4.113), y=72.7 -> 2.229
+  \fill[orange!85!black] (4.113, 2.229) circle (4.0pt);
+  \node[anchor=north east, align=right, font=\sffamily\footnotesize, text=orange!75!black] at (4.48, 2.02) {\textbf{WF, streaming TTT3R}\\{\scriptsize 1,354\,s $\cdot$ $\sim$6\,GB VRAM (0\,s)}};
+
+  % Point 3: WF offline SfM+mesh: t=18275s (x=6.797), y=76.3 -> 2.979
+  \fill[cvprred] (6.797, 2.979) circle (4.0pt);
+  \node[anchor=north east, align=right, font=\sffamily\footnotesize, text=cvprred!90!black] at (7.52, 2.82) {\textbf{WF, offline SfM+mesh}\\{\scriptsize $\approx$18,275\,s ($\approx$5\,h est.)}\\{\scriptsize non-causal (whole video)}};
+
+  % Point 4: LMK streaming TTT3R: x=3.94, y=64.2 -> 0.458
+  \fill[gray!75] (3.94, 0.458) circle (3.4pt);
+  \node[anchor=west, font=\sffamily\footnotesize, text=black!65] at (4.10, 0.458) {LMK, TTT3R (64.2)};
+
+  % Callout arrow from WF-TTT3R to GraphMem
+  \draw[-{Stealth[length=2.4mm]}, cvprblue!80, thick, bend left=10] (3.92, 2.27) to node[midway, above, sloped, font=\sffamily\scriptsize\bfseries, text=cvprblue!90!black] {$18.8\times$ faster, $+4.0\ \idfcov$} (1.26, 2.98);
+\end{scope}
+
+% =========================================================
+% PANEL (b): Time, Not Space (Fixed-Lag Curve)
+% =========================================================
+\begin{scope}[shift={(9.0,0)}]
+  % x in [0, 7.2] maps lag: 0s=0.4, 1s=1.4, 2s=2.4, 5s=4.3, 10s=5.7, final=6.8
+  % y in [0, 3.75] maps IDF1_cov in [69, 78] -> y = (val - 69) * (3.75 / 9) = (val - 69) * 0.4167
+  \foreach \yval/\ylbl in {70/70, 72/72, 74/74, 76/76, 78/78} {
+    \pgfmathsetmacro{\yy}{(\yval-69)*0.4167}
+    \draw[black!12, thin] (0,\yy) -- (7.2,\yy);
+    \node[anchor=east, font=\sffamily\footnotesize] at (-0.06,\yy) {\ylbl};
+  }
+  \foreach \xx/\xlbl in {0.4/0\,s, 1.4/1\,s, 2.4/2\,s, 4.3/5\,s, 5.7/10\,s, 6.8/final} {
+    \draw[black!60] (\xx,0) -- (\xx,-0.09);
+    \node[anchor=north, font=\sffamily\footnotesize] at (\xx,-0.09) {\xlbl};
+  }
+  \draw[black!75, thick] (0,0) -- (7.2,0);
+  \draw[black!75, thick] (0,0) -- (0,3.75);
+
+  \node[font=\sffamily\bfseries\small, anchor=south] at (3.6, 3.84) {(b) Core Insight: Time, Not Space (EPIC Open World)};
+  \node[font=\sffamily\footnotesize, anchor=north] at (3.6, -0.45) {Decision lag allowed for GraphMem (baselines label at 0\,s)};
+  \node[font=\sffamily\footnotesize, rotate=90, anchor=south] at (-0.56, 1.88) {EPIC Open-World $\idfcov$};
+
+  % WF offline mesh 76.3 -> y = 3.042
+  \draw[cvprred!80, dashed, thick] (0, 3.042) -- (7.2, 3.042);
+  \node[anchor=south west, font=\sffamily\scriptsize\bfseries, text=cvprred!90!black] at (0.10, 3.08) {WF offline SfM+mesh (76.3, non-causal)};
+
+  % WF streaming TTT3R 72.7 -> y = 1.542
+  \draw[orange!85!black, dotted, very thick] (0, 1.542) -- (7.2, 1.542);
+  \node[anchor=south east, font=\sffamily\scriptsize\bfseries, text=orange!75!black] at (7.15, 1.58) {WF streaming TTT3R (72.7, 0\,s lag)};
+
+  % GraphMem curve: (0s, 70.9 -> 0.792), (1s, 71.0 -> 0.833), (2s, 73.9 -> 2.042), (5s, 75.7 -> 2.792), (10s, 76.2 -> 3.000), (final, 76.7 -> 3.208)
+  \draw[cvprblue, line width=2.0pt] (0.4, 0.792) -- (1.4, 0.833) -- (2.4, 2.042) -- (4.3, 2.792) -- (5.7, 3.000) -- (6.8, 3.208);
+  \foreach \px/\py/\plbl/\pos in {
+    0.4/0.792/70.9/{below},
+    1.4/0.833/71.0/{below},
+    2.4/2.042/73.9/{above left},
+    4.3/2.792/75.7/{above left},
+    5.7/3.000/76.2/{below right},
+    6.8/3.208/76.7/{above}} {
+    \fill[cvprblue] (\px, \py) circle (3.2pt);
+    \node[\pos, font=\sffamily\scriptsize\bfseries, text=cvprblue!95!black] at (\px, \py) {\plbl};
+  }
+
+  % Annotation box
+  \node[draw=cvprblue!50, fill=cvprblue!6, rounded corners=2pt, inner sep=3.5pt, align=left, font=\sffamily\scriptsize, anchor=south east] at (7.08, 0.14) {\textbf{A few seconds replace 3D:}\\Below streaming 3D at 0\,s, ahead by 2\,s,\\within 0.6 of offline 3D by 5\,s.};
+\end{scope}
+
+\end{tikzpicture}%
+}
+\vspace{-6pt}
+\captionof{figure}{\textbf{\method\ replaces 3D geometry with temporal evidence.} \textbf{(a)} On the longest EPIC-KITCHENS video (\texttt{P04\_02}, 24.0\,min), \method\ sits alone in the top-left corner: zero 3D compute, $18.8\times$ faster post-detection than streaming-3D Whareformer, and matching offline-3D accuracy. \textbf{(b)} Waiting a median of $1.5\text{ s}$ (vs.\ $24\text{ min}$ of future frames for offline SfM) replaces metric 3D---surpassing streaming 3D by $2\text{ s}$, reaching within $0.6$ of offline 3D by $5\text{ s}$, and matching offline 3D at convergence ($76.7$).}
+\label{fig:teaser}
+\end{center}
+\vspace{6pt}
+}]
+
+% ============================================================================
+\begin{abstract}
+State-of-the-art trackers for long-term object persistence in egocentric video (OSNOM) rest on a shared premise: maintaining identities across minutes out of view requires 3D reconstruction---either non-causal offline SfM and meshing (hours per video) or GPU streaming 3D whose geometric drift degrades accuracy. We challenge this premise with a simple substitution: \textbf{temporal evidence replaces 3D geometry}. Waiting a median of $1.5\text{ s}$ (vs.\ $24\text{ min}$ of future frames on \texttt{P04\_02}) to accumulate 2D appearance evidence in a lightweight online memory graph eliminates metric 3D altogether. Our method, \textbf{\method}, incurs $0\text{ s}$ of 3D compute and $0\text{ GB}$ of 3D GPU memory, yet matches offline-3D Whareformer on EPIC-KITCHENS in both closed ($84.0$ vs.\ $84.0\ \idf$) and open worlds ($76.7$ vs.\ $76.3\ \idfcov$) while outperforming every streaming-3D baseline. On \texttt{P04\_02}, it cuts post-detection time from $1{,}354\text{ s}$ (streaming 3D) and $\approx 18{,}275\text{ s}$ (offline 3D) to $72\text{ s}$ ($3.8\times$ faster and $5.1\times$ less peak RAM on association alone), and improves whole-memory ``last seen'' queries by $+3.6$ points. Conversely, IT3DEgo clarifies the exact boundary where 3D remains necessary: visually identical object copies separated only by position.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Maintaining persistent object identities in first-person video is a foundational capability for embodied perception and episodic memory. Under the Out-of-Sight, Not Out-of-Mind (OSNOM) task~\cite{plizzari2025osnom}, an online tracker processes a single egocentric video and must assign the same identity to an object whenever it reappears---even after several minutes out of view or after being carried elsewhere.
+
+Prior OSNOM systems are built on a strong premise: \emph{egocentric spatial cognition requires 3D geometry}. Both LMK~\cite{plizzari2025osnom} and the current state of the art, Whareformer~\cite{chalk2026whareformer}, lift every 2D detection to a metric 3D world coordinate using camera poses and a scene representation. In their standard offline configuration on EPIC-KITCHENS~\cite{damen2022epic}, this relies on full-video COLMAP Structure-from-Motion (SfM) and dense multi-view stereo meshing~\cite{tschernezki2023epicfields,plizzari2025osnom}---a pipeline we estimate costs roughly 5 hours per video and requires non-causal access to future frames, making offline-3D Whareformer unable to run online. Replacing offline SfM with streaming 3D reconstructors such as CUT3R~\cite{wang2025cut3r} or TTT3R~\cite{chen2026ttt3r} restores online execution, but requires continuous GPU inference ($\approx 0.15\text{ s/frame}$ at $5\text{ fps}$ in our runs, $\approx 6\text{ GB}$ VRAM~\cite{chen2026ttt3r}) while geometric drift severely hurts tracking: streaming 3D costs Whareformer $-2.2\ \idf / -5.5\ \mpcl$ (TTT3R) and $-3.6 / -6.7$ (CUT3R) in the closed world, and $-3.6\ \idfcov / -4.2\ \mpcl$ (TTT3R) in the open world. Streaming 3D is therefore both costly and less accurate.
+
+We challenge this premise with a simple substitution: \textbf{temporal evidence replaces 3D geometry}. Instead of paying hours of offline SfM (requiring the entire video---$24\text{ min}$ of future frames on \texttt{P04\_02}) or continuous GPU 3D inference to disambiguate noisy single-frame detections spatially, \textbf{\method} waits a median of $1.5\text{ s}$ for each short-term tracklet to accumulate multiple 2D views before querying a lightweight appearance-memory graph (Figure~\ref{fig:teaser}b). That brief temporal window is not a limitation---it is the mechanism that replaces metric 3D: \method\ sits below streaming 3D at $0\text{ s}$ lag, surpasses it by $2\text{ s}$, reaches within $0.6\ \idfcov$ of offline 3D by $5\text{ s}$, and matches offline-3D accuracy at convergence while incurring zero 3D compute and zero 3D GPU memory (Figure~\ref{fig:overview}).
+
+Equally important, our experiments pinpoint \emph{when} 3D geometry truly remains necessary. On everyday kitchen videos (EPIC-KITCHENS), objects are visually distinct enough that temporal appearance aggregation and cheap 2D constraints match offline 3D. On IT3DEgo~\cite{zhao2024it3dego}, where scenes contain visually identical object copies, appearance cannot separate instances and 3D position remains decisive.
+
+Our main contributions are:
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=3pt]
+    \item \textbf{Online persistence at offline-3D accuracy by replacing 3D geometry with a few seconds of temporal evidence.} Offline-3D Whareformer requires the entire video and cannot run online at all. With a median lag of $1.5\text{ s}$, \method\ is the only online method in our benchmarks that matches offline-3D Whareformer on EPIC-KITCHENS (closed and open world), while outperforming every streaming-3D baseline and LMK.
+    \item \textbf{Zero 3D compute and compact resource footprint.} Eliminating 3D reconstruction removes hours of offline SfM or continuous GPU streaming 3D ($\approx 6\text{ GB}$ VRAM), while \method's hierarchical 2D graph also runs substantially faster with far less peak RAM on association alone---and retains its closed-world keyframe accuracy with a $\approx 50\times$ smaller ViT-S backbone.
+    \item \textbf{Better whole-memory retrieval and clear diagnostic boundaries.} On $511{,}275$ ``when did I last see this object?'' queries over the full memory, \method\ beats offline-3D Whareformer by $+3.6$ percentage points. Oracle diagnostics show that missed detections and identity impurity---not missing 3D---dominate open-world errors, while IT3DEgo isolates identical copies as the regime where 3D stays essential.
+\end{enumerate}
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\small,
+    node distance=4mm and 4.5mm,
+    box/.style={rectangle, rounded corners=3pt, draw=black!65, fill=white, thick, align=center, minimum height=13.5mm, inner sep=4.5pt},
+    shared/.style={box, fill=gray!10, draw=black!55},
+    badbox/.style={box, fill=cvprred!8, draw=cvprred!75, dashed, line width=1.1pt},
+    ourbox/.style={box, fill=cvprblue!10, draw=cvprblue!85, line width=1.1pt},
+    outbox/.style={box, fill=cvprgreen!10, draw=cvprgreen!80, line width=1.1pt},
+    arr/.style={-{Stealth[length=2.5mm]}, thick, draw=black!70},
+    ourarr/.style={-{Stealth[length=2.5mm]}, thick, draw=cvprblue!90},
+    lbl/.style={font=\sffamily\bfseries\small, anchor=west}
+]
+
+% --- TOP ROW: Prior 3D Trackers ---
+\node[lbl, text=cvprred!85!black] (lbl3d) at (0, 1.50) {(a) Prior 3D OSNOM Trackers (Whareformer, LMK)};
+
+\node[shared, minimum width=21mm] (v1) at (1.05, 0.50) {Egocentric\\Video};
+\node[shared, right=of v1, minimum width=29mm] (d1) {2D Detections\\+ Features {\footnotesize (shared)}};
+\node[badbox, fill=none, right=of d1, minimum width=50mm] (g3d) {\textbf{3D Pose \& Scene Lifting}\\{\footnotesize Offline SfM+Mesh: $\sim$5\,h/vid (est.), non-causal}\\{\footnotesize or TTT3R: 0.15\,s/f, $\sim$6\,GB VRAM, drift}};
+\node[box, right=of g3d, minimum width=30mm] (a1) {3D Association\\{\footnotesize WF: 275\,s / 1.16\,GB}\\{\footnotesize on \texttt{P04\_02}}};
+\node[box, right=of a1, minimum width=26mm] (o1) {Object IDs\\{\footnotesize Streaming loses}\\{\footnotesize $-2.2$ to $-3.6$ IDF1}};
+
+\draw[arr] (v1) -- (d1);
+\draw[arr] (d1) -- (g3d);
+\draw[arr] (g3d) -- (a1);
+\draw[arr] (a1) -- (o1);
+
+% Subtle red fill + faint red X drawn BEHIND the text so costs stay 100% readable
+\begin{pgfonlayer}{background}
+  \fill[cvprred!8, rounded corners=3pt] (g3d.south west) rectangle (g3d.north east);
+  \draw[cvprred, line width=2.4pt, opacity=0.25] ($(g3d.north west)+(3pt,-3pt)$) -- ($(g3d.south east)+(-3pt,3pt)$);
+  \draw[cvprred, line width=2.4pt, opacity=0.25] ($(g3d.south west)+(3pt,3pt)$) -- ($(g3d.north east)+(-3pt,-3pt)$);
+\end{pgfonlayer}
+\node[fill=cvprred, text=white, font=\sffamily\bfseries\tiny, rounded corners=1.5pt, inner sep=1.8pt, anchor=north east] at ($(g3d.north east)+(-2pt,-2pt)$) {SKIPPED};
+
+% --- BOTTOM ROW: GraphMem (Ours) ---
+\node[lbl, text=cvprblue!95!black] (lbl2d) at (0, -0.90) {(b) \method\ (Ours) --- Online (median lag 1.5\,s), 0\,s 3D Compute, 0\,GB 3D VRAM};
+
+\node[shared, minimum width=21mm] (v2) at (1.05, -1.90) {Egocentric\\Video};
+\node[shared, right=of v2, minimum width=29mm] (d2) {2D Detections\\+ Features {\footnotesize (shared)}};
+\node[ourbox, right=of d2, minimum width=41mm] (st) {\textbf{1. Decide Late}\\{\footnotesize Short-Term Linker + Delayed}\\{\footnotesize Tracklet ($K$ obs, med.\ 1.5\,s)}};
+\node[ourbox, right=of st, minimum width=47mm] (mg) {\textbf{2. Remember Views + 3. Constrain Cheaply}\\{\footnotesize Top-$k$ Reservoir $\cdot$ Overlap Cannot-Link}\\{\footnotesize Co-visibility $\cdot$ Place Chunks $\cdot$ Kind Index}};
+\node[outbox, right=of mg, minimum width=26mm] (o2) {\textbf{Object IDs}\\{\footnotesize \textbf{72\,s $\cdot$ 0\,s 3D}}\\{\footnotesize Ties offline-3D WF}};
+
+\draw[ourarr] (v2) -- (d2);
+\draw[ourarr] (d2) -- (st);
+\draw[ourarr] (st) -- (mg);
+\draw[ourarr] (mg) -- (o2);
+
+\end{tikzpicture}%
+}
+\caption{\textbf{Pipeline comparison.} Prior OSNOM trackers (a) depend on a costly 3D reconstruction stage---either non-causal offline SfM+meshing (our estimate: $\approx 5\text{ h/video}$) or GPU streaming 3D ($\approx 6\text{ GB}$ VRAM) whose drift degrades accuracy. \method\ (b) drops 3D geometry entirely and organizes online 2D persistence around three principles: \emph{decide late}, \emph{remember many views}, and \emph{constrain cheaply}.}
+\label{fig:overview}
+\end{figure*}
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Object persistence in egocentric video.}
+OSNOM~\cite{plizzari2025osnom} formalizes long-horizon egocentric object persistence and introduces the mean Percentage of Correct Locations ($\mpcl$) metric alongside the LMK baseline, which lifts detections into 3D using offline EPIC Fields~\cite{tschernezki2023epicfields} poses and scene meshes. Whareformer~\cite{chalk2026whareformer} learns a transformer-based ``what is where'' tracker atop the same offline 3D inputs. Other recent 3D trackers include modular lift-to-3D pipelines (EgoTrack3D~\cite{kulik2026egotrack3d}, Ego3DT~\cite{ego3dt2024}) and joint streaming geometry-and-identity models (IGGT4D~\cite{zou2026iggt4d}). To evaluate online 3D baselines, we pair Whareformer and LMK with streaming 3D reconstructors CUT3R~\cite{wang2025cut3r} and TTT3R~\cite{chen2026ttt3r}. \method\ differs by dropping 3D geometry entirely.
+
+\paragraph{Egocentric object memories without full reconstruction.}
+AMEGO~\cite{goletto2024amego} builds a semantic-free object memory from a single egocentric video, and ESOM~\cite{manigrasso2026esom} maintains a streaming object memory for episodic visual-query localization. VideoMindPalace~\cite{videomindpalace2025} and SpatialMem~\cite{spatialmem2026} organize long videos into place or 3D graphs for question answering, with SpatialMem relying on a 3D scene model. Concurrent work~\cite{klepachevskyi2026sam3reid} explores zero-shot object re-identification in EPIC kitchens via multi-stage SAM~3 feature fusion. \method\ shares the goal of an online structured object memory, but targets the OSNOM identity persistence benchmark with zero 3D input.
+
+\paragraph{Multi-object tracking and near-online association.}
+Same-frame cannot-link constraints originate in tracking-as-clustering~\cite{luo2015cannotlink}; online re-linking of fragmented tracklets appears in recent sports MOT (McByte++~\cite{mcbytepp2026}); and latency-vs.-context trade-offs are studied in NOOUGAT~\cite{noougat2025} and classical fixed-lag smoothing. Our contribution is not any single tracking primitive in isolation, but the empirical finding that combining these 2D mechanisms around delayed tracklet decisions matches the offline-3D state of the art on OSNOM while eliminating 3D computation.
+
+% ============================================================================
+\section{Method: \method}
+\label{sec:method}
+
+\method\ processes a single egocentric video online (causally with a few-second decision lag), maintaining a dynamic 2D memory graph $\mathcal{G}_t = (\mathcal{U}_t, \mathcal{E}_t, \mathcal{P}_t)$ of object identity nodes $\mathcal{U}_t$, co-visibility edges $\mathcal{E}_t$, and visual place chunks $\mathcal{P}_t$. No camera pose, depth map, or 3D coordinate is ever computed or consumed.
+
+\paragraph{Shared 2D inputs.}
+In the \textbf{open-world} setting, each keyframe ($2\text{ fps}$, matching annotated keyframes) is processed by SAM~3.1~\cite{carion2026sam3} with 17 kitchen text prompts (Appendix~\ref{app:repro}). Each mask yields a masked-crop DINOv2-giant~\cite{oquab2024dinov2} embedding projected to $\mathbb{R}^{256}$ via Whareformer's released PCA matrix and L2-normalized. Detection $i$ carries box $b_i$, unit feature $f_i \in \mathbb{S}^{255}$, score, and prompt string $k_i$ (weak object kind). In the \textbf{closed-world} setting (GT OSNOM boxes), \method\ consumes the exact same 2D boxes and 256-d features as Whareformer and LMK, omitting all 3D coordinates. The method is organized around three design principles (pseudocode in Algorithm~\ref{alg:graphmem}, Appendix~\ref{app:repro}):
+
+\subsection{Principle 1: Decide Late (Time, Not Space)}
+Single-frame detections in egocentric video suffer from motion blur, hand occlusion, and viewpoint changes; matching them instantaneously to long-term memory is brittle without 3D coordinates. \method\ instead groups consecutive detections into short-term tracklets $T$ via Hungarian assignment:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+    \item \textbf{Open world:} A histogram gradient-boosted tree classifier (\texttt{HistGBT}, trained on disjoint EPIC train videos; validation AUC $0.995$ vs.\ $0.979$ for cosine alone) predicts link probability $p(i, T)$ from 8 cues (cosine, IoU, $\Delta t$, score, prompt agreement, prompt-missing flag, log area ratio, tracklet length). Pairs passing a coarse gate ($\cos \ge 0.1$ or $\text{IoU} > 0$) link with cost $-\log p(i, T)$ only if $p(i, T) \ge \theta_{\text{link}} = 0.9$.
+    \item \textbf{Closed world:} Hungarian assignment with cost $(1 - \cos) + (1 - \text{IoU})$, gated by $\cos \ge 0.3$ or $\text{IoU} \ge 0.3$ and stale gap $\Delta_{\text{gap}} = 0.1\text{ s}$.
+\end{itemize}
+Each undecided tracklet $T$ emits a provisional label (the best non-visible memory identity passing $\tau$ in a side-effect-free peek, or a provisional ID) until it gathers $K$ observations or ends after being unseen for $\Delta_{\text{gap}}$. Once decided, $T$ queries memory with its L2-normalized mean feature:
+\begin{equation}
+    q_T = \frac{\sum_{f \in T} f}{\left\|\sum_{f \in T} f\right\|_2},
+\end{equation}
+using $K = 10$ in the open world ($\approx 5\text{ s}$ at $2\text{ fps}$, median delay $1.5\text{ s}$) and $K = 100$ in the closed world ($\approx 2\text{ s}$ on dense frames). Averaging across $K$ frames suppresses transient noise and supplies the discriminative stability that prior methods seek from 3D geometry.
+
+\subsection{Principle 2: Remember Many Views}
+Objects in first-person video reappear from new angles, states, and lighting. Rather than collapsing each identity to a single prototype, each identity node $u \in \mathcal{U}_t$ maintains a bounded reservoir $\mathcal{R}_u$ of up to $256$ unit feature views (updated by uniform random replacement once full). Its appearance similarity to $q_T$ is the mean of the top-$k$ cosine similarities across stored views:
+\begin{equation}
+    s_{\text{app}}(q_T, \mathcal{R}_u) = \frac{1}{k} \sum_{r \in \text{Top-}k(\mathcal{R}_u;\, q_T)} r^\top q_T,
+\end{equation}
+with $k = 3$ in the open world (suppressing noisy single-view outliers) and $k = 1$ (max) in the closed world. Once $T$ is assigned to $u$ (or founds a new node), its features are absorbed into $\mathcal{R}_u$.
+
+\subsection{Principle 3: Constrain Cheaply}
+To prevent false merges and scale smoothly over long videos without 3D poses, \method\ adds four lightweight 2D constraints and a two-stage index:
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Overlap-aware cannot-link:} Two identities visible in the same frame cannot be the same physical object, \emph{unless} their boxes heavily overlap (e.g., part/whole or duplicate SAM masks). We exclude any identity $u$ visible in any frame of $T$ whose overlap satisfies $\text{inter}(a, b) / \min(\text{area}(a), \text{area}(b)) < 0.5$. At output, each identity keeps at most one box per frame (the larger box).
+    \item \textbf{Co-visibility edges ($\lambda_{\text{rel}} = 0.1$):} Once per second, symmetric co-visibility counts $w(u, v)$ increment between decided identities seen together. Given currently visible decided identities $\mathcal{V}_t$, a candidate $u$ gains a bonus for habitual neighbors ($w(u, v) \ge 3$):
+    \begin{equation}
+        s_{\text{rel}}(u, \mathcal{V}_t) = \frac{1}{|\mathcal{V}_t|} \sum_{v \in \mathcal{V}_t} \mathbb{I}\!\left[w(u, v) \ge 3\right].
+    \end{equation}
+    \item \textbf{Online 2D place chunks ($\lambda_{\text{pl}} = 0.1$):} At $1\text{ Hz}$, mutual nearest-neighbor matching of current detection features against active chunk prototypes (threshold $0.5$) segments the stream into visual place chunks $c \in \mathcal{P}_t$. If $< 35\%$ of detections match prototypes from the last $10\text{ s}$ of the current chunk $c_t$, \method\ reopens an existing chunk with $\ge 50\%$ overlap or opens a new one. Each identity stores its last-seen chunk $c_u$ and receives $+\lambda_{\text{pl}}$ if $c_u = c_t$.
+    \item \textbf{Soft object-kind penalty ($\lambda_{\text{sem}} = 0.1$):} Tracklets and identities track their majority SAM prompt ($k_T, k_u$); a mismatch incurs $-\lambda_{\text{sem}} \mathbb{I}[k_T \neq k_u]$ (ignored if either is missing), avoiding brittle hard filtering.
+\end{itemize}
+For every non-excluded candidate $u$, the open-world score is:
+\begin{align}
+\label{eq:score}
+    S(T, u) &= s_{\text{app}}(q_T, \mathcal{R}_u) + \lambda_{\text{rel}}\, s_{\text{rel}}(u, \mathcal{V}_t) \nonumber \\
+            &\quad + \lambda_{\text{pl}}\, \mathbb{I}[c_u = c_t] - \lambda_{\text{sem}}\, \mathbb{I}[k_T \neq k_u].
+\end{align}
+If $\max_u S(T, u) \ge \tau$ ($\tau = 0.4$), $T$ joins $\arg\max_u S(T, u)$; else it creates a new identity. In the closed world, the pure memory core ($\lambda_{\text{rel}}=\lambda_{\text{pl}}=\lambda_{\text{sem}}=0$, strict cannot-link, $\tau=0.4$) suffices.
+
+\paragraph{Hierarchical kind-indexed search.}
+\label{sec:hier}
+Each place chunk $c \in \mathcal{P}_t$ incrementally maintains its last-seen identities and their kind histogram $\mathcal{K}_c$. When deciding $T$ at frame $f$, \textbf{Stage 1} scores candidates from the top-3 places ranked by Jaccard overlap between $\mathcal{K}_c$ and the prompts in frame $f$, union the current place $c_t$ and identities seen within the last $30\text{ s}$. If the best stage-1 score clears $\tau$ by a margin of $0.2$ ($S(T, u^*) - \tau \ge 0.2$), $u^*$ is accepted immediately; otherwise \textbf{Stage 2} searches the remaining identities in $\mathcal{U}_t$ and returns the overall winner.
+
+% ============================================================================
+\section{Experiments}
+\label{sec:exp}
+
+\subsection{Benchmarks, Baselines, and Metrics}
+\paragraph{Datasets and splits.}
+We evaluate on the OSNOM benchmark~\cite{plizzari2025osnom}: \textbf{EPIC-KITCHENS} (56 train / 54 test videos closed world; 25 disjoint train/val videos and 45 clean test videos open world) and \textbf{HD-EPIC}~\cite{perrett2025hdepic} (156 closed-world test videos; 27 open-world test videos with frozen EPIC settings and zero re-tuning), plus \textbf{IT3DEgo}~\cite{zhao2024it3dego} (50 closed-world videos with visually identical object copies) to characterize the boundary of 2D persistence. All settings were fixed before the final test runs: closed-world hyperparameters were selected on the 56 benchmark train videos, while open-world settings were chosen on the 25 disjoint train/val videos and 9 early development videos excluded from our primary 45-video test set (all 54 test videos and the 9 development videos are reported in Appendix~\ref{app:all54}).
+
+\paragraph{Baselines.}
+We compare against \textbf{Whareformer (WF)}~\cite{chalk2026whareformer} and \textbf{LMK}~\cite{plizzari2025osnom} across both non-causal offline 3D (EPIC Fields SfM + mesh) and online streaming 3D (TTT3R~\cite{chen2026ttt3r}, CUT3R~\cite{wang2025cut3r}), plus a Whareformer variant fine-tuned directly on the shared SAM~3.1 detections.
+
+\paragraph{Metrics and statistical convention.}
+We report \textbf{$\idf$}~\cite{ristani2016idf1} (in the open world, \textbf{$\idfcov$}: $\idf$ on GT boxes matched by a detection, with identical coverage across methods: $76.9\%$ on EPIC, $49.5\%$ on HD-EPIC), \textbf{$\mpcl$}~\cite{plizzari2025osnom} (using each GT object's clean location to isolate identity persistence), and \textbf{$\hota$} ($\assa$)~\cite{luiten2021hota}. To test whole-memory quality beyond annotated GT boxes, we evaluate \textbf{``When did I last see this object?''}: given an object's first sighting, the system returns the last timestamp its assigned identity appears anywhere in the output (correct if within $5\text{ s}$). Significance markers in main tables denote 95\% paired bootstrap CIs (2,000 video resamples, or per kitchen where noted) of $\text{\method} - \text{baseline}$: \sigup\ (\method\ ahead), \sigdn\ (baseline ahead), \sigeq\ (no significant difference). Complete numerical CIs for every comparison are listed in Appendix~\ref{app:cis}.
+
+% ----------------------------------------------------------------------------
+\subsection{Closed-World Results (OSNOM Standard Setting)}
+\label{sec:cw}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llccc}
+\toprule
+Dataset & Method & 3D Input (Online?) & $\idf$ & $\mpcl$ \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{EPIC\\(54)}}
+  & \cellcolor{cvprblue!10}\method\ (2D core) & \cellcolor{cvprblue!10}none (yes, lag) & \cellcolor{cvprblue!10}\textbf{84.0} & \cellcolor{cvprblue!10}72.1 \\
+  & WF (exact repl.) & offline SfM+mesh (no) & \textbf{84.0}\sigeq & \textbf{72.2}\sigeq \\
+  & WF, TTT3R & streaming GPU (yes) & 81.8\sigeq & 66.7\sigup \\
+  & WF, CUT3R & streaming GPU (yes) & 80.4\sigup & 65.5\sigup \\
+  & LMK (published) & offline SfM+mesh (no) & 70.0 & 53.0 \\
+\midrule
+\multirow{2}{*}{\shortstack[l]{HD-EPIC\\(156)}}
+  & \cellcolor{cvprblue!10}\method\ (2D core) & \cellcolor{cvprblue!10}none (yes, lag) & \cellcolor{cvprblue!10}\textbf{51.6} & \cellcolor{cvprblue!10}37.5 \\
+  & WF & offline 3D (no) & \textbf{51.6}\sigeq & \textbf{41.6}\sigdn \\
+\midrule
+\multirow{2}{*}{\shortstack[l]{IT3DEgo\\(50)}}
+  & \cellcolor{cvprblue!10}\method\ (2D core) & \cellcolor{cvprblue!10}none (yes, lag) & \cellcolor{cvprblue!10}76.9 & \cellcolor{cvprblue!10}31.5 \\
+  & WF & metric 3D & \textbf{87.9}\sigdn & \textbf{53.7} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Closed-world results (benchmark GT boxes).} Shaded rows highlight \method; bold indicates highest score per dataset. Markers show 95\% paired bootstrap significance of $\text{\method} - \text{baseline}$: \sigup\ \method\ ahead, \sigdn\ baseline ahead, \sigeq\ no significant difference (full CIs in Appendix~\ref{app:cis}). IT3DEgo isolates the identical-copy regime where metric 3D remains necessary.}
+\label{tab:cw}
+\end{table}
+
+Table~\ref{tab:cw} presents closed-world OSNOM results across all three datasets. On EPIC-KITCHENS (54 test videos), \method's online 2D memory core achieves $84.0\ \idf / 72.1\ \mpcl$, showing no significant difference from non-causal offline-3D Whareformer ($84.0 / 72.2$) despite using zero 3D geometry. When Whareformer is made online via streaming 3D, drift costs it $-2.2\ \idf / -5.5\ \mpcl$ (TTT3R) and $-3.6 / -6.7$ (CUT3R), placing \method\ significantly ahead on TTT3R $\mpcl$ ($+5.4$) and CUT3R ($\idf$ $+3.6$, $\mpcl$ $+6.6$), and far ahead of offline LMK ($+14.0\ \idf / +19.1\ \mpcl$). On HD-EPIC (156 videos), \method\ matches offline-3D Whareformer on $\idf$ ($51.6$ vs.\ $51.6$), while WF retains a $4.1$-point $\mpcl$ edge. Finally, IT3DEgo (50 videos with many visually identical object copies) defines the crisp boundary of appearance-based persistence: here appearance alone cannot separate identical instances, and 3D position gives Whareformer a $+11.0\ \idf$ / $+22.2\ \mpcl$ advantage.
+
+% ----------------------------------------------------------------------------
+\subsection{Open-World Results (SAM 3.1 Detections)}
+\label{sec:ow}
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{llcccc}
+\toprule
+Method & 3D Input (Online?) & $\idfcov$ & $\mpcl$ & $\hota$ ($\assa$) & ``Last Seen'' (\%) \\
+\midrule
+\ourrow \method & none (yes, median 1.5\,s) & \textbf{76.7} & 45.5 & 19.1 (33.8) & \textbf{26.6} \\
+WF, mesh & offline SfM + mesh (no) & 76.3\sigeq & \textbf{47.0}\sigeq & \textbf{19.2 (34.0)}\sigeq & 23.0\sigup \\
+WF, fine-tuned on SAM & offline SfM + mesh (no) & 74.9\sigup$^\ddagger$ & 46.1\sigeq & 19.1 (33.9)\sigeq & --- \\
+WF, TTT3R & streaming GPU (yes) & 72.7\sigup & 42.8\sigup & 18.7 (32.4)\sigup$^\ddagger$ & 22.8\sigup \\
+LMK, mesh & offline SfM + mesh (no) & 73.1\sigup & 42.5\sigup & 17.7 (29.3)\sigup & --- \\
+LMK, TTT3R & streaming GPU (yes) & 64.2\sigup & 35.1\sigup & 16.0 (24.2)\sigup & --- \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Open-world EPIC-KITCHENS (45 clean test videos, shared SAM 3.1 detections).} Shaded row highlights \method; bold indicates highest score per column. Significance markers (\sigup\ \method\ ahead, \sigeq\ no significant difference; $^\ddagger$per-kitchen bootstrap) correspond to 95\% paired bootstrap CIs reported in Appendix~\ref{app:cis}. Results on all 54 test videos (Appendix~\ref{app:all54}) preserve every conclusion.}
+\label{tab:ow_epic}
+\end{table*}
+
+\paragraph{EPIC-KITCHENS (45 clean test videos).}
+Table~\ref{tab:ow_epic} shows open-world tracking on shared SAM~3.1 detections. \method\ achieves $76.7\ \idfcov$, $45.5\ \mpcl$, and $19.1\ \hota$ ($33.8\ \assa$), showing no significant difference from offline-3D Whareformer on any box metric, beating Whareformer fine-tuned on SAM detections on per-kitchen $\idfcov$, and outperforming every streaming-3D baseline (WF-TTT3R, LMK-TTT3R) and LMK-mesh on $\idfcov$ and $\mpcl$. Measured as percentages of covered observations, \method\ records $29.6\%$ revisit splits (matching WF-mesh's $29.7\%$ and improving on WF-TTT3R's $32.9\%$), $8.2\%$ first-visit splits, $2.6\%$ co-visible merges, and $4.4\%$ non-co-visible merges.
+
+\paragraph{Whole-memory ``Last Seen'' queries.}
+Across $511{,}275$ queries on EPIC-KITCHENS (Figure~\ref{fig:lastseen}), \method\ answers ``when did I last see this object?'' within $5\text{ s}$ on \textbf{26.6\%} of queries versus \textbf{23.0\%} for offline-3D Whareformer ($+3.6$ pts) and \textbf{22.8\%} for WF-TTT3R ($+3.8$ pts). This shows the 2D memory is not merely equal to offline-3D Whareformer---it is cleaner as a whole-memory store, because GT-box metrics ignore unannotated background objects absorbed into tracked identities.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\footnotesize]
+  % x in [0, 4.2] maps 0..32% -> x = val * 0.13125
+  \foreach \xval in {0, 10, 20, 30} {
+    \pgfmathsetmacro{\xx}{\xval*0.13125}
+    \draw[black!12, thin] (\xx, 0) -- (\xx, 2.75);
+    \node[anchor=north, font=\sffamily\footnotesize] at (\xx, -0.06) {\xval\%};
+  }
+  \draw[black!70, thick] (0, 0) -- (4.2, 0);
+  \draw[black!70, thick] (0, 0) -- (0, 2.75);
+
+  % Bars (y centers: 2.20, 1.35, 0.50)
+  % GraphMem: 26.6 -> 3.491
+  \fill[cvprblue] (0, 1.90) rectangle (3.491, 2.50);
+  \node[anchor=east, align=right, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (-0.10, 2.20) {GraphMem\\{\scriptsize (no 3D)}};
+  \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (3.56, 2.20) {26.6\%};
+
+  % WF offline mesh: 23.0 -> 3.019
+  \fill[cvprred!80] (0, 1.05) rectangle (3.019, 1.65);
+  \node[anchor=east, align=right, font=\sffamily\footnotesize] at (-0.10, 1.35) {WF, offline\\{\scriptsize SfM+mesh}};
+  \node[anchor=west, align=left, font=\sffamily\footnotesize] at (3.09, 1.35) {23.0\%\\{\scriptsize ($+3.6$ $[+1.1,+6.1]$)}};
+
+  % WF streaming TTT3R: 22.8 -> 2.993
+  \fill[orange!85!black] (0, 0.20) rectangle (2.993, 0.80);
+  \node[anchor=east, align=right, font=\sffamily\footnotesize] at (-0.10, 0.50) {WF, stream.\\{\scriptsize TTT3R}};
+  \node[anchor=west, align=left, font=\sffamily\footnotesize] at (3.06, 0.50) {22.8\%\\{\scriptsize ($+3.8$ $[+1.2,+6.2]$)}};
+\end{tikzpicture}%
+}
+\caption{\textbf{Whole-memory ``When did I last see this object?''} ($511{,}275$ queries on EPIC 45, correct within $5\text{ s}$). \method\ significantly outperforms both offline-3D and streaming-3D Whareformer.}
+\label{fig:lastseen}
+\end{figure}
+
+\paragraph{Zero-re-tuning transfer to HD-EPIC (27 videos).}
+Running \method\ with frozen EPIC settings on HD-EPIC (Table~\ref{tab:ow_hdepic}) yields no significant difference from WF-TTT3R on $\idfcov$ ($72.0$ vs.\ $74.2$) and $\mpcl$ ($21.5$ vs.\ $21.9$), while \method\ leads significantly on $\hota$ ($7.2$ vs.\ $6.9$, $\assa$ $20.0$ vs.\ $18.1$). On ``last seen'' ($22{,}015$ queries), \method\ scores $43.4\%$ vs.\ $41.6\%$ (no bootstrap CI computed). On $\idfall$ over all GT boxes, WF-TTT3R is slightly higher ($48.0$ vs.\ $46.7$).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Method & $\idfcov$ & $\mpcl$ & $\hota$ ($\assa$) & Last Seen \\
+\midrule
+\ourrow \method & 72.0 & 21.5 & \textbf{7.2 (20.0)} & 43.4\% \\
+WF, TTT3R & \textbf{74.2}\sigeq & \textbf{21.9}\sigeq & 6.9 (18.1)\sigup & 41.6\% \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Open-world HD-EPIC (27 videos, zero re-tuning).} Shaded row highlights \method; full CIs in Appendix~\ref{app:cis}. No bootstrap CI was computed for HD-EPIC ``last seen''.}
+\label{tab:ow_hdepic}
+\end{table}
+
+\paragraph{Turning higher detector recall into persistence.}
+Because missed detections are the largest source of open-world loss (Section~\ref{sec:diag}), we re-ran SAM~3.1 retaining all confidence scores and compared threshold $0.4$ against $0.5$ on that same run ($0.4$ selected on train over $0.3$, \method\ unchanged). On EPIC 45 (Table~\ref{tab:recall}), coverage rises from $77.1\%$ to $82.0\%$, lifting $\idfall$ by $+3.3$ and $\mpcl$ by $+1.7$ ($[+0.3, +2.8]$) while keeping $\idfcov$ and ``last seen'' statistically unchanged.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{cccccc}
+\toprule
+SAM thr. & Cov. & $\idfall$ & $\idfcov$ & $\mpcl$ & Last Seen \\
+\midrule
+0.5 (re-run) & 77.1\% & 59.0 & \textbf{76.1} & 45.9 & \textbf{26.1\%} \\
+\ourrow \textbf{0.4} & \textbf{82.0\%} & \textbf{62.3 (+3.3)} & 75.7\sigeq & \textbf{47.6 (+1.7)} & 25.2\%\sigeq \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Detector recall lever (EPIC 45, frozen \method).} Evaluated on a fresh SAM~3.1 re-run retaining all confidence scores (hence the $0.5$ row differs slightly from Table~\ref{tab:ow_epic}).}
+\label{tab:recall}
+\end{table}
+
+% ----------------------------------------------------------------------------
+\subsection{Eliminating 3D Compute, Runtime Scaling, and Backbone Efficiency}
+\label{sec:cost}
+
+\paragraph{Shared 2D frontend vs.\ differing 3D cost.}
+Every compared method runs the \emph{exact same} 2D detection (SAM~3.1) and feature extraction (DINOv2) frontend; the 3D stage is the only differing input cost. Table~\ref{tab:pipeline_cost} compares full post-detection runtime and 3D GPU memory on the longest EPIC test video (\texttt{P04\_02}, $24.0\text{ min}$): eliminating 3D reconstruction cuts post-detection time by $18.8\times$ relative to streaming WF-TTT3R and $\approx 250\times$ relative to offline WF, with $0\text{ GB}$ of 3D GPU VRAM.
+
+\begin{table*}[t]
+\centering
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Method (2D det.+feat.\ shared) & Online? & 3D GPU VRAM & 3D Time (\texttt{P04\_02}) & Assoc.\ Time & \textbf{Total (\texttt{P04\_02})} & EPIC OW $\idfcov$ / $\mpcl$ \\
+\midrule
+WF, offline SfM+mesh~\cite{tschernezki2023epicfields,plizzari2025osnom} & no & --- (offline) & $\approx 18{,}000\text{ s}$ ($\approx 5\text{ h}^*$) & $275\text{ s}$ & $\approx 18{,}275\text{ s}$ & 76.3 / \textbf{47.0} \\
+WF, streaming TTT3R~\cite{chen2026ttt3r} & yes (0\,s lag) & $\approx 6\text{ GB}$ & $1{,}079\text{ s}$ ($5\text{ fps}$, $0.15\text{ s/f}$) & $275\text{ s}$ & $1{,}354\text{ s}$ & 72.7 / 42.8 \\
+\ourrow \textbf{\method\ (ours)} & \textbf{yes (median 1.5\,s)} & \textbf{0\,GB} & \textbf{0\,s} & \textbf{72\,s} & \textbf{72\,s} & \textbf{76.7} / 45.5 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{End-to-end post-detection cost on the longest video (\texttt{P04\_02}, $24.0\text{ min}$).} Detection and feature extraction are identical for all methods. $^*$Our estimate for full-video COLMAP SfM + dense MVS meshing on EPIC-KITCHENS. TTT3R runs at $5\text{ fps}$ ($7{,}196$ frames on \texttt{P04\_02}) at $\approx 0.15\text{ s/frame}$ on a GPU ($\approx 6\text{ GB}$ VRAM~\cite{chen2026ttt3r}).}
+\label{tab:pipeline_cost}
+\end{table*}
+
+\paragraph{Association runtime and memory scaling.}
+Even excluding 3D generation, \method's association stage is faster and leaner on a single CPU process (Table~\ref{tab:cost}, Figure~\ref{fig:cost}). Its advantage widens with video length, reaching $3.8\times$ speed-up ($72\text{ s}$ vs.\ $275\text{ s}$) and $5.1\times$ less peak RAM ($226\text{ MB}$ vs.\ $1{,}162\text{ MB}$) on \texttt{P04\_02}. Hierarchical kind-indexed search preserves flat-search accuracy ($76.7$ vs.\ $77.0$, tie $[-1.4, +0.5]$) while flat search is $1.28\times$ more expensive.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Video & Len. & TTT3R 3D & \method & WF (assoc.) & Speed-up & Mem. \\
+\midrule
+\texttt{P04\_26} & 0.6\,m & 28\,s & 2.7\,s / 159\,MB & 4.6\,s / 346\,MB & $1.7\times$ & $2.2\times$ \\
+\texttt{P06\_01} & 1.5\,m & 68\,s & 3.6\,s / 160\,MB & 5.3\,s / 362\,MB & $1.5\times$ & $2.3\times$ \\
+\texttt{P04\_114} & 2.7\,m & 120\,s & 7.9\,s / 160\,MB & 17.1\,s / 567\,MB & $2.2\times$ & $3.6\times$ \\
+\texttt{P06\_102} & 12.2\,m & 550\,s & 15.1\,s / 162\,MB & 39.1\,s / 677\,MB & $2.6\times$ & $4.2\times$ \\
+\texttt{P04\_03} & 13.4\,m & 602\,s & 30.9\,s / 184\,MB & 116\,s / 829\,MB & $3.8\times$ & $4.5\times$ \\
+\ourrow \texttt{P04\_02} & 24.0\,m & 1,079\,s & \textbf{72\,s / 226\,MB} & 275\,s / 1,162\,MB & \textbf{3.8$\times$} & \textbf{5.1$\times$} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Per-video runtime and peak memory (single CPU process for association, SAM inputs).} Videos ordered by duration. Speed-up and memory ratio compare association alone; WF additionally requires TTT3R GPU time (shown at $5\text{ fps}$, $0.15\text{ s/f}$) or offline SfM+meshing.}
+\label{tab:cost}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\small]
+
+% =========================================================
+% PANEL (a): Association Time (s)
+% =========================================================
+\begin{scope}[shift={(0,0)}]
+  % x: 6 videos at x = 0.45, 1.65, 2.85, 4.05, 5.25, 6.45 (width 7.0)
+  % y in [0, 3.6] maps 0..300 s -> y = val * 0.012
+  \foreach \yval in {0, 100, 200, 300} {
+    \pgfmathsetmacro{\yy}{\yval*0.012}
+    \draw[black!12, thin] (0, \yy) -- (7.0, \yy);
+    \node[anchor=east, font=\sffamily\footnotesize] at (-0.06, \yy) {\yval};
+  }
+  \foreach \xx/\vlbl in {0.45/P04\_26, 1.65/P06\_01, 2.85/P04\_114, 4.05/P06\_102, 5.25/P04\_03, 6.45/P04\_02} {
+    \draw[black!60] (\xx, 0) -- (\xx, -0.08);
+    \node[anchor=north, font=\sffamily\scriptsize] at (\xx, -0.08) {\vlbl};
+  }
+  \draw[black!75, thick] (0,0) -- (7.0,0);
+  \draw[black!75, thick] (0,0) -- (0,3.6);
+  \node[font=\sffamily\bfseries\small, anchor=south] at (3.5, 3.70) {(a) Association Time (s, CPU)};
+  \node[font=\sffamily\footnotesize, anchor=north] at (3.5, -0.45) {Video (ordered by duration, 0.6\,min $\to$ 24.0\,min)};
+
+  % WF offline 3D given: 4.6, 5.3, 17.1, 39.1, 116, 275 -> *0.012
+  \draw[cvprred!85, line width=1.8pt] (0.45,0.055) -- (1.65,0.064) -- (2.85,0.205) -- (4.05,0.469) -- (5.25,1.392) -- (6.45,3.300);
+  \foreach \px/\py in {0.45/0.055, 1.65/0.064, 2.85/0.205, 4.05/0.469, 5.25/1.392, 6.45/3.300} {
+    \fill[cvprred!85] (\px,\py) circle (3.0pt);
+  }
+  \node[anchor=east, font=\sffamily\footnotesize\bfseries, text=cvprred!90!black] at (6.30, 3.34) {275\,s};
+
+  % GraphMem: 2.7, 3.6, 7.9, 15.1, 30.9, 72 -> *0.012
+  \draw[cvprblue, line width=2.0pt] (0.45,0.032) -- (1.65,0.043) -- (2.85,0.095) -- (4.05,0.181) -- (5.25,0.371) -- (6.45,0.864);
+  \foreach \px/\py in {0.45/0.032, 1.65/0.043, 2.85/0.095, 4.05/0.181, 5.25/0.371, 6.45/0.864} {
+    \fill[cvprblue] (\px,\py) circle (3.0pt);
+  }
+  \node[anchor=west, align=left, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (6.58, 0.86) {72\,s\\($3.8\times$)};
+
+  % Legend
+  \draw[cvprred!85, line width=1.8pt] (0.25, 3.20) -- (0.75, 3.20);
+  \fill[cvprred!85] (0.50, 3.20) circle (2.6pt);
+  \node[anchor=west, font=\sffamily\footnotesize] at (0.85, 3.20) {Whareformer (offline 3D given)};
+  \draw[cvprblue, line width=2.0pt] (0.25, 2.78) -- (0.75, 2.78);
+  \fill[cvprblue] (0.50, 2.78) circle (2.6pt);
+  \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (0.85, 2.78) {GraphMem (ours, no 3D)};
+\end{scope}
+
+% =========================================================
+% PANEL (b): Peak Memory (MB)
+% =========================================================
+\begin{scope}[shift={(8.6,0)}]
+  % y in [0, 3.6] maps 0..1200 MB -> y = val * 0.003
+  \foreach \yval in {0, 400, 800, 1200} {
+    \pgfmathsetmacro{\yy}{\yval*0.003}
+    \draw[black!12, thin] (0, \yy) -- (7.0, \yy);
+    \node[anchor=east, font=\sffamily\footnotesize] at (-0.06, \yy) {\yval};
+  }
+  \foreach \xx/\vlbl in {0.45/P04\_26, 1.65/P06\_01, 2.85/P04\_114, 4.05/P06\_102, 5.25/P04\_03, 6.45/P04\_02} {
+    \draw[black!60] (\xx, 0) -- (\xx, -0.08);
+    \node[anchor=north, font=\sffamily\scriptsize] at (\xx, -0.08) {\vlbl};
+  }
+  \draw[black!75, thick] (0,0) -- (7.0,0);
+  \draw[black!75, thick] (0,0) -- (0,3.6);
+  \node[font=\sffamily\bfseries\small, anchor=south] at (3.5, 3.70) {(b) Peak Memory (MB, CPU)};
+  \node[font=\sffamily\footnotesize, anchor=north] at (3.5, -0.45) {Video (ordered by duration, 0.6\,min $\to$ 24.0\,min)};
+
+  % WF: 346, 362, 567, 677, 829, 1162 -> *0.003
+  \draw[cvprred!85, line width=1.8pt] (0.45,1.038) -- (1.65,1.086) -- (2.85,1.701) -- (4.05,2.031) -- (5.25,2.487) -- (6.45,3.486);
+  \foreach \px/\py in {0.45/1.038, 1.65/1.086, 2.85/1.701, 4.05/2.031, 5.25/2.487, 6.45/3.486} {
+    \fill[cvprred!85] (\px,\py) circle (3.0pt);
+  }
+  \node[anchor=east, font=\sffamily\footnotesize\bfseries, text=cvprred!90!black] at (6.26, 3.46) {1,162\,MB};
+
+  % GraphMem: 159, 160, 160, 162, 184, 226 -> *0.003
+  \draw[cvprblue, line width=2.0pt] (0.45,0.477) -- (1.65,0.480) -- (2.85,0.480) -- (4.05,0.486) -- (5.25,0.552) -- (6.45,0.678);
+  \foreach \px/\py in {0.45/0.477, 1.65/0.480, 2.85/0.480, 4.05/0.486, 5.25/0.552, 6.45/0.678} {
+    \fill[cvprblue] (\px,\py) circle (3.0pt);
+  }
+  \node[anchor=east, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (6.30, 0.90) {226\,MB ($5.1\times$ less)};
+
+  % Legend
+  \draw[cvprred!85, line width=1.8pt] (0.25, 3.20) -- (0.75, 3.20);
+  \fill[cvprred!85] (0.50, 3.20) circle (2.6pt);
+  \node[anchor=west, font=\sffamily\footnotesize] at (0.85, 3.20) {Whareformer (offline 3D given)};
+  \draw[cvprblue, line width=2.0pt] (0.25, 2.78) -- (0.75, 2.78);
+  \fill[cvprblue] (0.50, 2.78) circle (2.6pt);
+  \node[anchor=west, font=\sffamily\footnotesize\bfseries, text=cvprblue!95!black] at (0.85, 2.78) {GraphMem (ours, no 3D)};
+\end{scope}
+
+\end{tikzpicture}%
+}
+\caption{\textbf{Association time and peak memory vs.\ video length (single CPU process, SAM inputs).} \method's efficiency advantage widens steadily with video duration, reaching $3.8\times$ speed-up and $5.1\times$ less peak RAM on \texttt{P04\_02} while skipping all 3D reconstruction.}
+\label{fig:cost}
+\end{figure*}
+
+\paragraph{No giant backbone required (closed-world study).}
+Although all main experiments share the 1.1B-parameter DINOv2-giant backbone for fair comparison with Whareformer, \method\ does not depend on it. On closed-world GT-box keyframes ($\tau$ selected on 25 train videos, one test run each), a whitened DINOv3 ViT-S ($\approx 50\times$ fewer parameters) achieves $77.8\ \idf / 57.9\ \mpcl$, matching DINOv2-giant's $77.9 / 58.2$ (whitened DINOv3-B reaches $78.3 / 60.0$).
+
+% ----------------------------------------------------------------------------
+\subsection{Time, Not Space: Fixed-Lag Accuracy}
+\label{sec:delay}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Setting (EPIC) & 0\,s & 1\,s & 2\,s & 5\,s & 10\,s & final \\
+\midrule
+Open world, $\idfcov$ & 70.9 & 71.0 & 73.9 & 75.7 & 76.2 & 76.7 \\
+Open world, $\mpcl$ & 40.4 & 40.4 & 43.2 & 44.2 & 44.8 & 45.5 \\
+Closed world, $\idf$ & 80.1 & 81.8 & 83.6 & 83.8 & --- & 84.0 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Fixed-lag accuracy curve on EPIC-KITCHENS.} Observations emit provisional labels until their tracklet is decided.}
+\label{tab:delay}
+\end{table}
+
+Table~\ref{tab:delay} and Figure~\ref{fig:teaser}b show how a few seconds of temporal evidence replace 3D geometry. In the open world, median per-observation delay is $1.5\text{ s}$ (compared to $24\text{ min}$ of future frames required by offline SfM on \texttt{P04\_02}); $63\%$ of observations finalize within $2\text{ s}$ and $85\%$ within $5\text{ s}$. At $0\text{ s}$ lag, \method\ ($70.9\ \idfcov$) sits below streaming-3D WF-TTT3R ($72.7$); by $2\text{ s}$ ($73.9$) it surpasses streaming 3D; by $5\text{ s}$ ($75.7$) it is within $0.6$ of offline 3D ($76.3$), and at convergence ($76.7$) it matches offline 3D. In the closed world, a shorter window ($K=11$) reaches $81.0\ \idf$ at $0\text{ s}$ lag, and at $1$--$2\text{ s}$ \method\ is non-inferior to WF-TTT3R at a 2-point margin ($2\text{ s}$: $+1.9$, $[-0.7, +4.5]$).
+
+% ============================================================================
+\section{Analysis and Diagnostics}
+\label{sec:diag}
+
+\paragraph{Closed-to-open-world ladder.}
+Moving from dense GT boxes to $2\text{ fps}$ SAM~3.1 detections drops both \method\ and Whareformer by nearly identical amounts ($\approx -24\ \idf / -27\ \mpcl$). Table~\ref{tab:ladder} decomposes this gap on EPIC 45: \textbf{missed detections} dominate for both trackers ($-13.5/-12.4$ for \method; $-16.1/-14.2$ for WF). Whareformer's 3D location cue helps most on sparse frames and small, static objects that SAM often misses, explaining why the two tie in the open world.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Transition Step (EPIC 45) & \method & WF (mesh) \\
+\midrule
+Closed world, dense frames & 83.7 / 72.0 & 84.7 / 73.1 \\
+$\to$ 2~fps keyframes & $-6.9$ / $-11.9$ & $-2.3$ / $-4.8$ \\
+$\to$ Open settings + DINOv2-g & $+0.2$ / $+1.4$ & $-2.3$ / $-3.3$ \\
+$\to$ Missed detections & \textbf{$-$13.5 / $-$12.4} & \textbf{$-$16.1 / $-$14.2} \\
+$\to$ SAM box localization & $-2.1$ / $-1.1$ & $-2.0$ / $-1.1$ \\
+$\to$ SAM unannotated junk & $-2.1$ / $-2.5$ & $-3.0$ / $-2.7$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Closed-to-open-world gap decomposition ($\idf$ / $\mpcl$).} Missed detections dominate for both 2D and 3D trackers.}
+\label{tab:ladder}
+\end{table}
+
+\paragraph{Oracle diagnostics: impurity vs.\ fragmentation.}
+Table~\ref{tab:oracle} evaluates diagnostic oracles (using GT labels per detection) on EPIC test. Only $5\%$ of annotated decisions have the true identity outside \method's top-5 candidates ($44\%$ are first sightings); a perfect top-5 verifier adds $+4.9\ \idfcov / +3.6\ \mpcl$ (453 of 494 fixes correct a wrong re-ID to rank 2). Conversely, under a perfect junk filter (excluding unannotated tracklets from memory), $\idfcov$ and $\mpcl$ stay flat ($76.4 / 43.4$), yet ``last seen'' accuracy more than doubles from \textbf{26.6\% to 56.5\%}. Standard GT-box metrics barely detect identity impurity, even though it dominates whole-memory queries.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Diagnostic Oracle (EPIC test) & $\idfcov$ & $\mpcl$ & Last Seen \\
+\midrule
+\ourrow \method\ (actual) & 76.7 & 45.5 & 26.6\% \\
+Perfect top-5 verifier & \textbf{81.6 (+4.9)} & \textbf{49.1 (+3.6)} & 28.7\% \\
+\quad + reject wrong matches & 79.0 & 44.1 & 39.3\% \\
+Perfect junk filter & 76.4 & 43.4 & \textbf{56.5\%} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{Oracle ceilings (diagnostic only).} GT-box metrics miss identity impurity, which dominates whole-memory queries.}
+\label{tab:oracle}
+\end{table}
+
+\paragraph{Why whole-memory evaluation matters (learned merging).}
+As a cautionary check, we trained a post-hoc identity merger on never-co-visible pairs (details in Appendix~\ref{app:merging}). Although it lifted GT-box metrics on EPIC ($+1.2\ \idfcov$, $+0.6\ \mpcl$) and HD-EPIC ($+2.4\ \idfcov$), it gave zero causal gain and \textbf{damaged whole-memory ``last seen'' accuracy by $-5.6$ points} ($27.1\% \to 21.5\%$) by merging unannotated objects into tracked identities. We therefore reject it: memory interventions must be judged on whole-memory queries, not solely on annotated boxes.
+
+\paragraph{Adding 3D poses and long-horizon error structure.}
+Adding 3D ray-consistency gating from streaming TTT3R poses hurt $\mpcl$ on test ($44.4$ vs.\ $45.5$, $[-1.9,-0.5]$; $\idfcov$ $76.2$, tie), and with re-tuned offline EPIC Fields poses none of the 6 train arms significantly beat \method\ (all CIs include 0). Across horizons on closed-world EPIC 45, $\mpcl$ decays similarly for \method\ and WF ($5$--$30\text{ s}$: $87.8/88.2$; $2$--$6\text{ min}$: $74.0/74.3$; $6$--$12\text{ min}$: $67.0/69.0$), and episode analysis on EPIC 54 shows losses concentrate in a few long split episodes (the top $10\%$ account for $62\%$ of \method's and $56\%$ of WF's split observations).
+
+% ============================================================================
+\section{Limitations and Discussion}
+\label{sec:limits}
+
+\paragraph{When 3D position remains necessary.}
+Because \method\ relies on 2D appearance and co-visibility, it loses when visually identical object copies can only be separated by metric position---as shown on IT3DEgo (Table~\ref{tab:cw}). On HD-EPIC closed world, offline-3D Whareformer also keeps a $4.1$-point $\mpcl$ edge at equal $\idf$.
+
+\paragraph{Decision lag and open-world scope.}
+Full open-world accuracy relies on $\sim 5\text{ s}$ of decision lag (though \method\ already beats streaming 3D at $2\text{ s}$). Our open-world experiments use one detector (SAM~3.1) and the EPIC-KITCHENS / HD-EPIC dataset family.
+
+\paragraph{Baseline caveats.}
+WF-TTT3R uses weights trained on offline SfM geometry; HD-EPIC Whareformer runs on fisheye frames via a pinhole lift; open-world LMK is our port (without LMK-Inf); and giving Whareformer a decision delay would put its per-frame trained matcher out of distribution.
+
+\paragraph{Negative design explorations.}
+Several extensions failed to improve all three criteria ($\idfcov$, $\mpcl$, ``last seen'') and were excluded: denser $6\text{ fps}$ SAM frames (neutral on train), 22 single-factor hyperparameter/memory variants (reservoir sizes $512/1024$, multi-view queries, score-gated writes, birth gates), a learned 2D top-5 re-ranker (closed-loop $-3.0\ \idfcov$ on train), a learned junk filter ($-7$ to $-9\ \idfcov$), stricter match bars, and co-visibility backfill ($-2.3$ to $-10.5\ \idfcov$).
+
+\paragraph{Future work.}
+Our oracle analysis identifies $+4.9\ \idfcov$ headroom in verifying the top-5 candidates. Since 2D features alone could not capture this gain, future work should supply new visual evidence---such as lightweight two-view geometric keypoint matching on candidate crops---while keeping the global memory graph pose-free.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Prior work on egocentric object persistence has treated 3D scene reconstruction as a prerequisite for tracking across long absences. \method\ shows that on everyday egocentric video, \textbf{temporal evidence replaces 3D geometry}: waiting a median of $1.5\text{ s}$ to aggregate 2D views before committing each tracklet to a lightweight memory graph eliminates metric 3D altogether. Doing so removes the cost, GPU footprint, and whole-video non-causality of 3D reconstruction while matching offline-3D accuracy and producing a cleaner whole-video memory. Just as clearly, IT3DEgo marks the exact boundary of this substitution: metric 3D is not needed for general egocentric persistence, but remains indispensable when visually identical copies differ only in where they sit.
+
+% ============================================================================
+{\small
+\bibliographystyle{ieeetr}
+\bibliography{references}
+}
+
+% ============================================================================
+\clearpage
+\appendix
+\section{Algorithm and Reproducibility Details}
+\label{app:repro}
+
+\begin{algorithm}[h]
+\caption{\method\ Online Step at Frame $t$}
+\label{alg:graphmem}
+\begin{algorithmic}[1]
+\small
+\STATE \textbf{Input:} 2D detections $\{(b_i, f_i, k_i)\}$, memory graph $\mathcal{G}_{t-1}$
+\STATE Update co-visibility counts $\mathcal{E}_t$ and place chunk $c_t$ (at 1~Hz)
+\STATE Close stale tracklets ($t - t_{\text{last}} > \Delta_{\text{gap}}$); decide if undecided
+\STATE Link detections to active tracklets via Hungarian assignment (\texttt{HistGBT} $p \ge 0.9$ open world; IoU+cos closed world)
+\FOR{each active tracklet $T$}
+    \IF{$T$ is undecided \AND $|T| \ge K$}
+        \STATE Compute $q_T$ and cannot-link set (overlap $< 0.5$)
+        \STATE \textbf{Stage 1:} Score $S(T, u)$ (Eq.~\ref{eq:score}) over top-3 kind-matched places $\cup \{c_t\} \cup$ recent 30\,s identities
+        \IF{no match with $S(T, u^*) - \tau \ge 0.2$}
+            \STATE \textbf{Stage 2:} Score remaining identities; keep better
+        \ENDIF
+        \STATE Assign $T$ to $u^*$ if $S \ge \tau$, else create new identity; absorb features into $\mathcal{R}_{u^*}$ and update place index
+    \ELSIF{$T$ is decided}
+        \STATE Emit label $u_T$; absorb new features every 10 obs
+    \ENDIF
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Frozen codebase.}
+All reported numbers come from fresh runs of the frozen codebase (Python 3.13).
+
+\paragraph{Dataset splits.}
+Closed-world experiments use the official OSNOM splits (56 train / 54 test EPIC videos; 156 HD-EPIC test videos; 50 IT3DEgo test videos). Open-world training uses 25 EPIC train videos from participants disjoint from test (\texttt{P01, P02, P03, P07, P08, P11, P12, P20, P25, P26, P27, P32, P37} vs.\ test \texttt{P04, P05, P06, P14, P15, P17, P18, P23, P24, P28, P30, P35}): 18 train the short-term linker and 7 (held-out participants) serve as validation. Nine of the 54 test videos served as early open-world development videos and are excluded from the primary 45-video test set (reported in Appendix~\ref{app:all54}).
+
+\paragraph{SAM 3.1 prompts and features.}
+We query SAM~3.1 at $2\text{ fps}$ keyframes with 17 prompts: \emph{utensil, stove, food, sink, cloth, tap, fridge, counter, cup, dish rack, box, package, bottle, sponge, machine, bin, jar} (threshold $0.5$ for all compared methods; $0.4$ in Table~\ref{tab:recall}). Masked-crop DINOv2-giant embeddings are projected to 256-d via Whareformer's PCA.
+
+\paragraph{Hyperparameters.}
+The open-world linker is a scikit-learn \texttt{HistGBT} classifier (\texttt{lo\_0.9.pkl}; 300 iterations, lr $0.05$, 31 leaves, L2 $1.0$, seed 0); $\theta_{\text{link}} = 0.9$ was selected on the 7 validation videos over $\{0.3, 0.5, 0.7, 0.8, 0.9\}$. Open-world \method\ uses $\tau=0.4$, $K=10$, $\Delta_{\text{gap}}=1\text{ s}$, $\lambda_{\text{rel}}=0.1$, $\lambda_{\text{pl}}=0.1$, $\lambda_{\text{sem}}=0.1$, top-3 view scoring, cannot-link overlap $0.5$ (keeping the larger box), and kind-indexed search (top-3 places, margin $0.2$, recent window $30\text{ s}$). Closed-world \method\ (2D core) uses $\tau=0.4$, $K=100$, $\Delta_{\text{gap}}=0.1\text{ s}$, recent window $30\text{ s}$ (selected on the 56 train videos). Ablating $\lambda_{\text{rel}}=0.1$ changes train 25 by $+3.0\ \idfcov$ ($+0.2$ without one long outlier video \texttt{P27\_101}) and test 45 by $+0.7$ (per-kitchen CI $[+0.1,+2.3]$).
+
+\section{Complete 95\% Paired Bootstrap Intervals}
+\label{app:cis}
+
+Table~\ref{tab:cis} lists all 95\% paired bootstrap confidence intervals (2,000 resamples over videos, or per kitchen where marked) of $\text{\method} - \text{baseline}$ (positive = \method\ ahead) corresponding to the significance markers in Tables~\ref{tab:cw}--\ref{tab:ow_hdepic}.
+
+\begin{table}[h]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Setting & Baseline & $\idf/\idfcov$ & $\mpcl$ & $\hota$ & Last Seen \\
+\midrule
+\multirow{3}{*}{CW EPIC (54)}
+  & WF offline & $[-3.2,+3.1]$ & $[-4.4,+4.5]$ & --- & --- \\
+  & WF TTT3R & tie & $[+2.6,+8.5]$ & --- & --- \\
+  & WF CUT3R & $[+1.3,+5.8]$ & $[+2.9,+10.4]$ & --- & --- \\
+CW HD-EPIC & WF offline & $[-0.9,+0.8]$ & $[-5.6,-2.6]$ & --- & --- \\
+CW IT3DEgo & WF 3D & $[-14.4,-7.2]$ & --- & --- & --- \\
+\midrule
+\multirow{5}{*}{OW EPIC (45)}
+  & WF mesh & $[-1.6,+2.5]$ & $[-3.6,+0.6]$ & $[-0.4,+0.2]$ & $[+1.1,+6.1]$ \\
+  & WF FT SAM & kit $[+0.6,+3.9]$ & tie & $[-0.3,+0.2]$ & --- \\
+  & WF TTT3R & $[+1.0,+6.8]$ & $[+0.7,+4.6]$ & kit $[+0.0,+0.7]$ & $[+1.2,+6.2]$ \\
+  & LMK mesh & $[+0.9,+5.9]$ & $[+0.5,+5.4]$ & $[+0.8,+2.0]$ & --- \\
+  & LMK TTT3R & $[+7.7,+17.3]$ & $[+6.3,+14.9]$ & $[+2.2,+4.1]$ & --- \\
+\midrule
+OW HD-EPIC (27) & WF TTT3R & $[-4.8,+0.3]$ & $[-1.8,+0.7]$ & $[+0.2,+0.5]$ & n/a \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\textbf{95\% paired bootstrap CIs ($\text{\method} - \text{baseline}$).} On OW EPIC 45 video-level $\hota$, $\text{\method}-\text{WF-TTT3R}$ is $[-0.0,+0.9]$. On OW HD-EPIC $\idfall$, $\text{\method}-\text{WF-TTT3R}$ is $[-2.5,-0.1]$.}
+\label{tab:cis}
+\end{table}
+
+\section{Learned Identity Merging Details}
+\label{app:merging}
+
+An oracle that merges same-object identities under \method's cannot-link constraints lifts EPIC $\idfcov$ to $80.0$--$81.0$ ($+3.3$ to $+4.3$). We trained a binary classifier on never-co-visible identity pairs on EPIC train (threshold frozen before test). On GT-box metrics it appeared helpful: EPIC test $\idfcov$ rose to $77.9$ ($+1.2$, $[+0.7,+2.0]$), $\mpcl$ to $46.1$ ($+0.6$, $[+0.2,+1.1]$), and HD-EPIC $\idfcov$ to $74.4$ ($+2.4$). However, applied causally to future frames only, it gave no gain---and on whole-memory ``last seen'' queries (evaluated with true per-video fps for the $5\text{ s}$ window, where baseline \method\ scores $27.1\%$ vs.\ $26.6\%$ under nominal fps in Table~\ref{tab:ow_epic}), learned merging dropped accuracy by $-5.6$ pts ($27.1\% \to 21.5\%$, $[-8.1,-3.4]$; $22.4\%$ with causal $60\text{ s}$ revision), because most merges joined unannotated objects into tracked identities.
+
+\onecolumn
+\section{All 54 Test Videos and 9 Development Videos}
+\label{app:all54}
+
+Table~\ref{tab:all54} reports open-world EPIC-KITCHENS results across all 54 official test videos and separately on the 9 early development videos. Every conclusion from Section~\ref{sec:ow} holds on the full 54-video set.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{llcccc}
+\toprule
+Set & Method & $\idfcov$ & $\mpcl$ & $\hota$ ($\assa$) & Last Seen \\
+\midrule
+\multirow{6}{*}{All 54}
+  & \cellcolor{cvprblue!10}\method & \cellcolor{cvprblue!10}76.2 & \cellcolor{cvprblue!10}44.3 & \cellcolor{cvprblue!10}18.5 (33.3) & \cellcolor{cvprblue!10}\textbf{27.3\%} \\
+  & WF, mesh & \textbf{76.9} {\scriptsize $[-3.0,+1.6]$} & \textbf{46.3} {\scriptsize $[-4.0,+0.1]$} & \textbf{18.7 (33.8)} & 23.5\%$^\dagger$ \\
+  & WF, FT SAM & 75.8 {\scriptsize (tie)} & 45.5 {\scriptsize (tie)} & 18.7 (33.7) & --- \\
+  & WF, TTT3R & 73.3 {\scriptsize (kit $[+0.7,+4.7]$)} & 42.2 {\scriptsize $[+0.2,+4.0]$} & 18.2 (32.2) & 23.1\%$^\dagger$ \\
+  & LMK, mesh & 73.5 {\scriptsize (kit $[+0.6,+6.6]$)} & 41.9 {\scriptsize (tie)} & 17.2 (28.9) & --- \\
+  & LMK, TTT3R & 65.4 {\scriptsize $[+6.4,+15.4]$} & 34.7 {\scriptsize $[+5.9,+13.7]$} & 15.8 (24.4) & --- \\
+\midrule
+\multirow{3}{*}{Dev 9}
+  & \cellcolor{cvprblue!10}\method & \cellcolor{cvprblue!10}73.4 & \cellcolor{cvprblue!10}37.3 & \cellcolor{cvprblue!10}16.1 (30.8) & \cellcolor{cvprblue!10}\textbf{30.0\%} \\
+  & WF, mesh & \textbf{79.8} {\scriptsize (tie)} & \textbf{41.9} {\scriptsize (tie)} & \textbf{16.7 (32.9)} & 25.8\% \\
+  & WF, TTT3R & 76.3 {\scriptsize (tie)} & 38.4 {\scriptsize (tie)} & 16.3 (31.4) & 24.1\%$^\dagger$ \\
+\bottomrule
+\end{tabular}
+\caption{\textbf{Open-world EPIC-KITCHENS on all 54 test videos and the 9 dev videos.} Shaded rows highlight \method; CIs are $\text{\method} - \text{baseline}$ (positive = \method\ ahead). $^\dagger$\method\ ahead on ``last seen'': All 54 vs.\ WF-mesh $+3.7$ $[+1.4,+5.8]$, vs.\ WF-TTT3R $+4.2$ $[+1.8,+6.4]$; Dev 9 vs.\ WF-TTT3R $+5.9$ $[+0.2,+8.8]$.}
+\label{tab:all54}
+\end{table}
+
+\end{document}
