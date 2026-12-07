@@ -111,6 +111,25 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Motivation</h2>
         <div class="content has-text-justified">
+          <div class="columns is-vcentered">
+            <div class="column is-half">
+              <img src="./static/images/slides/task_illustration.jpg" alt="Kitchen scene from a head-worn camera with an ID label on each object.">
+              <p class="figure-caption">Illustration: every object gets an ID (#12, #15, &hellip;) that must stay the same for the whole video.</p>
+            </div>
+            <div class="column is-half">
+              <p><b>The task in one example.</b></p>
+              <ul>
+                <li><b>0:12</b> &mdash; a mug on the counter is labeled <b>mug #3</b>.</li>
+                <li><b>0:40&ndash;3:05</b> &mdash; the camera looks away; someone may move the mug.</li>
+                <li><b>3:06</b> &mdash; the same mug, now on the table, must be <b>mug #3 again</b>.</li>
+              </ul>
+              <p>
+                This is hard because a head-worn camera moves fast, objects leave view for minutes, and they look
+                different from every angle. It matters because a wearable assistant could then answer
+                &ldquo;where did I last see my keys?&rdquo;
+              </p>
+            </div>
+          </div>
           <p>
             In the <i>Out of Sight, Not Out of Mind</i> (OSNOM) task, a tracker watches one long egocentric video
             and must give an object the same identity every time it comes back into view, even after minutes away
@@ -124,6 +143,18 @@
             continuous GPU inference (about 6&nbsp;GB of VRAM) and drift costs accuracy: Whareformer loses
             2.2&ndash;3.6 IDF1 in the closed world.
           </p>
+          <div class="columns has-text-centered">
+            <div class="column">
+              <p class="heading">Offline 3D</p>
+              <p class="title is-2">~5 h</p>
+              <p>to rebuild one video in 3D after it ends, so it cannot run live</p>
+            </div>
+            <div class="column">
+              <p class="heading">Streaming 3D</p>
+              <p class="title is-2">6 GB</p>
+              <p>of GPU memory to rebuild 3D while recording, and its 3D errors cause ID mistakes</p>
+            </div>
+          </div>
           <p class="takeaway">
             <b>Our question:</b> is 3D reconstruction actually necessary for egocentric object persistence,
             or can a purely 2D memory match the offline-3D state of the art?
@@ -237,7 +268,7 @@
           <h3 class="title is-5">A better memory, not just equal box scores</h3>
           <div class="columns is-vcentered">
             <div class="column is-half">
-              <img src="./static/images/last_seen.png" alt="Last-seen query accuracy.">
+              <img src="./static/images/slides/last_seen_slide.png" alt="Last-seen query accuracy: GraphMem 26.6%, offline 3D 23.0%, streaming 3D 22.8%.">
             </div>
             <div class="column is-half">
               <p>
@@ -246,12 +277,19 @@
                 versus 23.0% for offline-3D Whareformer (+3.6 points, significant) and 22.8% for streaming
                 Whareformer.
               </p>
+              <p>
+                Standard scores check only annotated objects. This question tests the whole memory, including stray
+                objects merged into an identity by mistake, so it rewards a cleaner memory.
+              </p>
             </div>
           </div>
 
           <h3 class="title is-5">A few seconds replace 3D</h3>
+          <img style="display:block; max-width:75%; margin:0 auto;" src="./static/images/slides/lag_slide.png" alt="IDF1 versus how long GraphMem waits before giving an object its final ID.">
+          <p class="figure-caption">Open-world accuracy (IDF1<sub>cov</sub>) on EPIC-KITCHENS as a function of how long
+            <span class="dnerf">GraphMem</span> waits before committing an ID. Dashed lines: Whareformer with offline and streaming 3D.</p>
           <p>
-            Panel (b) of the teaser shows the mechanism. Labeling instantly, <span class="dnerf">GraphMem</span>
+            The figure shows the mechanism. Labeling instantly, <span class="dnerf">GraphMem</span>
             (70.9&nbsp;IDF1<sub>cov</sub>) is below streaming 3D (72.7). After 2&nbsp;s it is ahead (73.9); by
             5&nbsp;s it is within 0.6 of offline 3D; its final labels (76.7) match offline 3D, which by contrast
             needs all 24 minutes of the video before labeling anything.
@@ -265,6 +303,17 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Discussion</h2>
         <div class="content has-text-justified">
+          <div class="columns is-vcentered">
+            <div class="column is-half">
+              <img src="./static/images/slides/identical_copies.jpg" alt="Two identical white mugs on a shelf, told apart only by position.">
+              <p class="figure-caption">Illustration: two identical mugs (#3 and #7) differ only in where they sit.</p>
+            </div>
+            <div class="column is-half">
+              <p class="title is-4" style="margin-bottom:0.3rem;">87.9 vs 76.9</p>
+              <p>IDF1 of the 3D tracker vs <span class="dnerf">GraphMem</span> on IT3DEgo (50 videos). Copies that look
+                the same can only be separated by position, so this is where 3D still earns its cost.</p>
+            </div>
+          </div>
           <ul>
             <li><b>When 3D is still needed.</b> On IT3DEgo, where scenes contain visually identical copies of objects,
               appearance alone cannot tell instances apart and 3D position gives Whareformer a clear lead
@@ -282,6 +331,40 @@
             <li><b>Future work.</b> A perfect verifier among the top-5 memory candidates would add +4.9 IDF1<sub>cov</sub>.
               Lightweight two-view keypoint matching on candidate crops could supply that evidence while keeping the
               memory pose-free.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Problems encountered. -->
+    <div class="columns is-centered">
+      <div class="column is-full-width">
+        <h2 class="title is-3">Problems Encountered</h2>
+        <div class="content has-text-justified">
+          <ul>
+            <li><b>Hard 2D gates backfired.</b> A box-size gate looked strong in diagnosis (it would block 30% of wrong
+              joins but only 4.3% of correct ones), yet it lowered train IDF1 from 83.6 to 79.2&ndash;83.0. Blocking a wrong
+              match mostly sent the tracklet to the next wrong candidate, and blocked correct matches became splits.
+              We switched to <i>soft</i> cues that re-rank candidates (the object-kind cue in the final method).</li>
+            <li><b>Learning helped in one place and hurt in another.</b> A learned top-5 re-ranker picked the right
+              identity slightly more often offline (85.0% vs 84.1%) but lost 3.0 IDF1<sub>cov</sub> in the closed loop:
+              it had too few labels and made swaps on unannotated tracklets it never saw in training. A learned
+              <i>link</i> classifier for short-term tracklets did pay off (+7.2 IDF1<sub>cov</sub> on test), so we kept learning
+              only at that stage.</li>
+            <li><b>Good box scores, worse memory.</b> A learned identity merger raised IDF1<sub>cov</sub> by 1.2 but made
+              &ldquo;last seen&rdquo; answers 5.6 points worse by absorbing unannotated clutter. This is why we added the
+              whole-memory query to every comparison.</li>
+            <li><b>Gains shrank from train to test.</b> One relation cue gave +6 IDF1 on train but only +0.8 on test.
+              From then on we picked settings on validation with a rule fixed in advance and ran the test set once
+              per frozen configuration.</li>
+            <li><b>Cheap camera pose was not available.</b> To test light 3D add-ons we tried keyframe visual odometry
+              on EPIC, but it failed and EPIC releases no IMU data, so those variants used the benchmark's EPIC Fields
+              poses (the same poses LMK and Whareformer use).</li>
+            <li><b>Compute and infrastructure.</b> IDF1 evaluation memory grows with the square of the number of
+              predicted identities, which overflowed a 16&nbsp;GB laptop on open-world runs, so heavy runs moved to a lab
+              server. That server's scratch disk was wiped on a reboot (Nov 9), losing the environment, cached
+              detections and in-flight results; we rebuilt it from a restore script and since then copy results back
+              right after each job.</li>
           </ul>
         </div>
       </div>
