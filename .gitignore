@@ -32,6 +32,7 @@
 !/src/analysis/milestones/m3/ow_all_vids.txt
 
 # never commit, wherever they appear
+/relatedpapers/
 .DS_Store
 ._*
 __pycache__/

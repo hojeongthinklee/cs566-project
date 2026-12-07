@@ -2,9 +2,9 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="description" content="CS566 Fall 2026 course project, UW-Madison.">
+  <meta name="description" content="GraphMem: online object persistence in egocentric video without 3D reconstruction. CS566 Fall 2026 course project, UW-Madison.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Project Title | CS566 Fall 2026</title>
+  <title>GraphMem: Online Object Persistence Without 3D Reconstruction | CS566 Fall 2026</title>
 
   <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro"
         rel="stylesheet">
@@ -14,6 +14,14 @@
   <link rel="stylesheet" href="./static/css/bulma-slider.min.css">
   <link rel="stylesheet" href="./static/css/fontawesome.all.min.css">
   <link rel="stylesheet" href="./static/css/index.css">
+  <style>
+    .results-table td, .results-table th { text-align: center; vertical-align: middle; }
+    .results-table td:first-child, .results-table th:first-child { text-align: left; }
+    .results-table tr.ours { background: #eaf2fb; font-weight: 600; }
+    .figure-caption { font-size: 0.9rem; color: #4a4a4a; margin-top: 0.4rem; }
+    .sig-up { color: #1a8a5a; } .sig-dn { color: #c0392b; } .sig-eq { color: #888; }
+    .takeaway { border-left: 4px solid #3273dc; padding: 0.6rem 1rem; background: #f5f8fd; }
+  </style>
   <link rel="icon" href="./static/images/favicon.svg">
 
   <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
@@ -29,7 +37,7 @@
     <div class="container is-max-desktop">
       <div class="columns is-centered">
         <div class="column has-text-centered">
-          <h1 class="title is-1 publication-title">Project Title</h1>
+          <h1 class="title is-1 publication-title"><span class="dnerf">GraphMem</span>: Online Object Persistence in Egocentric Video Without 3D Reconstruction</h1>
           <div class="is-size-5 publication-authors">
             <span class="author-block">
               <a href="https://github.com/Iamtaehyunpark">Taehyun Park</a>,</span>
@@ -43,6 +51,16 @@
 
           <div class="column has-text-centered">
             <div class="publication-links">
+              <!-- Paper Link. -->
+              <span class="link-block">
+                <a href="./static/files/paper.pdf"
+                   class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                      <i class="fas fa-file-pdf"></i>
+                  </span>
+                  <span>Paper</span>
+                </a>
+              </span>
               <!-- Code Link. -->
               <span class="link-block">
                 <a href="https://github.com/hojeongthinklee/cs566-project"
@@ -53,16 +71,6 @@
                   <span>Code</span>
                 </a>
               </span>
-              <!-- Proposal Link. -->
-              <span class="link-block">
-                <a href="./static/files/proposal.pdf"
-                   class="external-link button is-normal is-rounded is-dark">
-                  <span class="icon">
-                      <i class="fas fa-file-pdf"></i>
-                  </span>
-                  <span>Proposal</span>
-                </a>
-              </span>
               <!-- Mid-term Report Link. -->
               <span class="link-block">
                 <a href="./static/files/midterm.pdf"
@@ -71,16 +79,6 @@
                       <i class="fas fa-file-pdf"></i>
                   </span>
                   <span>Mid-term Report</span>
-                </a>
-              </span>
-              <!-- Presentation Link. -->
-              <span class="link-block">
-                <a href="./static/files/slides.pdf"
-                   class="external-link button is-normal is-rounded is-dark">
-                  <span class="icon">
-                      <i class="fas fa-chalkboard"></i>
-                  </span>
-                  <span>Slides</span>
                 </a>
               </span>
             </div>
@@ -94,9 +92,11 @@
 <section class="hero teaser">
   <div class="container is-max-desktop">
     <div class="hero-body">
-      <!-- TODO: teaser image or video, e.g. <img src="./static/images/teaser.png" alt="Teaser."> -->
-      <h2 class="subtitle has-text-centered">
-        One-sentence summary of what the project does.
+      <img src="./static/images/teaser.png" alt="Accuracy versus post-detection time, and accuracy versus decision lag.">
+      <h2 class="subtitle has-text-centered" style="margin-top: 1rem;">
+        <span class="dnerf">GraphMem</span> keeps track of objects in first-person video across minutes out of view
+        with <b>no 3D reconstruction at all</b>: a few seconds of 2D evidence replace hours of 3D geometry,
+        matching the offline-3D state of the art while running <b>18.8&times; faster</b> than its online 3D variant.
       </h2>
     </div>
   </div>
@@ -112,7 +112,21 @@
         <h2 class="title is-3">Motivation</h2>
         <div class="content has-text-justified">
           <p>
-            What problem are we solving, and why does it matter?
+            In the <i>Out of Sight, Not Out of Mind</i> (OSNOM) task, a tracker watches one long egocentric video
+            and must give an object the same identity every time it comes back into view, even after minutes away
+            or after being carried somewhere else. The leading methods, LMK and Whareformer, assume this needs 3D:
+            they lift every detection into a metric world coordinate.
+          </p>
+          <p>
+            That assumption is expensive. The offline version relies on full-video Structure-from-Motion and
+            dense meshing (about 5 hours per video, as reported for LMK) and needs the whole video before it can label
+            anything. Replacing it with a streaming 3D reconstructor (TTT3R or CUT3R) makes it online, but needs
+            continuous GPU inference (about 6&nbsp;GB of VRAM) and drift costs accuracy: Whareformer loses
+            2.2&ndash;3.6 IDF1 in the closed world.
+          </p>
+          <p class="takeaway">
+            <b>Our question:</b> is 3D reconstruction actually necessary for egocentric object persistence,
+            or can a purely 2D memory match the offline-3D state of the art?
           </p>
         </div>
       </div>
@@ -123,9 +137,27 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Approach</h2>
         <div class="content has-text-justified">
-          <p>
-            Overview of the method (pipeline figure recommended).
+          <img src="./static/images/pipeline.png" alt="Pipeline comparison: prior 3D trackers versus GraphMem.">
+          <p class="figure-caption">
+            Prior trackers (a) depend on a costly 3D stage. <span class="dnerf">GraphMem</span> (b) removes it entirely:
+            no camera pose, depth map or 3D coordinate is ever computed.
           </p>
+          <p>
+            <b>Core idea: time, not space.</b> A single-frame detection is noisy, and prior methods use 3D position
+            to disambiguate it. <span class="dnerf">GraphMem</span> instead waits a few seconds (median 1.5&nbsp;s) for each
+            short-term tracklet to collect several 2D views, then matches the averaged evidence against memory.
+            The method is built on three principles:
+          </p>
+          <ol>
+            <li><b>Decide late.</b> Detections are linked into short-term tracklets (a gradient-boosted link
+              classifier in the open world). A tracklet shows a provisional label until it has gathered K
+              observations, then queries memory with its mean feature.</li>
+            <li><b>Remember many views.</b> Each identity keeps a reservoir of up to 256 appearance views and is
+              scored by its best-matching views, so objects seen from new angles or in new states are still recognized.</li>
+            <li><b>Constrain cheaply.</b> Light 2D constraints prevent false matches and keep search fast:
+              identities seen together in one frame cannot be the same object (cannot-link), co-visibility
+              edges, online visual place chunks, a soft object-kind cue, and a two-stage kind-indexed search.</li>
+          </ol>
         </div>
       </div>
     </div>
@@ -135,9 +167,19 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Implementation Details</h2>
         <div class="content has-text-justified">
-          <p>
-            Libraries, datasets, parameters, and how to run the code.
-          </p>
+          <ul>
+            <li><b>Benchmarks:</b> OSNOM on EPIC-KITCHENS (54 closed-world test videos; 45 clean open-world test
+              videos), HD-EPIC (156 closed-world, 27 open-world videos, zero re-tuning) and IT3DEgo (50 videos).</li>
+            <li><b>Inputs:</b> closed world uses the benchmark's ground-truth boxes and features, the same inputs as
+              Whareformer and LMK minus the 3D coordinates. Open world uses SAM&nbsp;3.1 detections (17 kitchen text
+              prompts, 2&nbsp;fps) with masked-crop DINOv2-giant features, shared by every compared method.</li>
+            <li><b>Baselines:</b> Whareformer and LMK with offline 3D (EPIC Fields SfM + mesh) and with streaming
+              3D (TTT3R, CUT3R).</li>
+            <li><b>Metrics:</b> IDF1 (IDF1<sub>cov</sub> in the open world), mPCL, HOTA, and a whole-memory
+              &ldquo;when did I last see this object?&rdquo; query. Significance from 95% paired bootstrap over videos.</li>
+            <li><b>Code:</b> Python 3.13, NumPy / SciPy / scikit-learn, single CPU process for association.
+              Method code is in <code>src/analysis/milestones/m3/</code> of the repository.</li>
+          </ul>
         </div>
       </div>
     </div>
@@ -147,8 +189,72 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Results</h2>
         <div class="content has-text-justified">
+
+          <h3 class="title is-5">Matches offline 3D, beats streaming 3D</h3>
           <p>
-            Qualitative results (images/videos) and quantitative comparisons.
+            <span class="sig-up">&uarr;</span> <span class="dnerf">GraphMem</span> significantly ahead,
+            <span class="sig-eq">=</span> no significant difference,
+            <span class="sig-dn">&darr;</span> baseline ahead (95% paired bootstrap).
+          </p>
+          <table class="table is-narrow is-fullwidth results-table">
+            <thead>
+              <tr><th>EPIC-KITCHENS</th><th>3D input (online?)</th><th>Closed world IDF1 / mPCL</th><th>Open world IDF1<sub>cov</sub> / mPCL</th></tr>
+            </thead>
+            <tbody>
+              <tr class="ours"><td>GraphMem (ours)</td><td>none (yes, median lag 1.5&nbsp;s)</td><td>84.0 / 72.1</td><td>76.7 / 45.5</td></tr>
+              <tr><td>Whareformer</td><td>offline SfM + mesh (no)</td><td>84.0<span class="sig-eq">=</span> / 72.2<span class="sig-eq">=</span></td><td>76.3<span class="sig-eq">=</span> / 47.0<span class="sig-eq">=</span></td></tr>
+              <tr><td>Whareformer</td><td>streaming TTT3R (yes)</td><td>81.8<span class="sig-eq">=</span> / 66.7<span class="sig-up">&uarr;</span></td><td>72.7<span class="sig-up">&uarr;</span> / 42.8<span class="sig-up">&uarr;</span></td></tr>
+              <tr><td>Whareformer</td><td>streaming CUT3R (yes)</td><td>80.4<span class="sig-up">&uarr;</span> / 65.5<span class="sig-up">&uarr;</span></td><td>&mdash;</td></tr>
+              <tr><td>LMK</td><td>offline SfM + mesh (no)</td><td>70.0 / 53.0</td><td>73.1<span class="sig-up">&uarr;</span> / 42.5<span class="sig-up">&uarr;</span></td></tr>
+              <tr><td>LMK</td><td>streaming TTT3R (yes)</td><td>&mdash;</td><td>64.2<span class="sig-up">&uarr;</span> / 35.1<span class="sig-up">&uarr;</span></td></tr>
+            </tbody>
+          </table>
+          <p>
+            <span class="dnerf">GraphMem</span> is the only online method that reaches offline-3D accuracy in both settings.
+            With frozen EPIC settings it also transfers to HD-EPIC: IDF1 equals offline-3D Whareformer in the closed
+            world (51.6 vs.&nbsp;51.6), and in the open world it is significantly ahead of streaming Whareformer on HOTA.
+          </p>
+
+          <h3 class="title is-5">Zero 3D compute</h3>
+          <table class="table is-narrow is-fullwidth results-table">
+            <thead>
+              <tr><th>Longest video (P04_02, 24 min)</th><th>Online?</th><th>3D GPU memory</th><th>3D time</th><th>Association</th><th>Total</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Whareformer, offline SfM + mesh</td><td>no</td><td>&mdash;</td><td>&asymp;&nbsp;5&nbsp;h</td><td>275&nbsp;s</td><td>&asymp;&nbsp;18,275&nbsp;s</td></tr>
+              <tr><td>Whareformer, streaming TTT3R</td><td>yes</td><td>&asymp;&nbsp;6&nbsp;GB</td><td>1,079&nbsp;s</td><td>275&nbsp;s</td><td>1,354&nbsp;s</td></tr>
+              <tr class="ours"><td>GraphMem (ours)</td><td>yes</td><td>0&nbsp;GB</td><td>0&nbsp;s</td><td>72&nbsp;s</td><td>72&nbsp;s</td></tr>
+            </tbody>
+          </table>
+          <img src="./static/images/cost.png" alt="Association time and peak memory versus video length.">
+          <p class="figure-caption">
+            Even with offline 3D handed to Whareformer for free, <span class="dnerf">GraphMem</span>'s association is
+            3.8&times; faster with 5.1&times; less peak RAM on the longest video, and the gap widens with video length.
+            Detection and features are identical for all methods. In a closed-world keyframe study, a
+            &asymp;50&times; smaller ViT-S backbone matches DINOv2-giant.
+          </p>
+
+          <h3 class="title is-5">A better memory, not just equal box scores</h3>
+          <div class="columns is-vcentered">
+            <div class="column is-half">
+              <img src="./static/images/last_seen.png" alt="Last-seen query accuracy.">
+            </div>
+            <div class="column is-half">
+              <p>
+                Asked &ldquo;when did I last see this object?&rdquo; over the whole memory (511,275 queries on
+                EPIC, correct within 5&nbsp;s), <span class="dnerf">GraphMem</span> answers <b>26.6%</b> correctly,
+                versus 23.0% for offline-3D Whareformer (+3.6 points, significant) and 22.8% for streaming
+                Whareformer.
+              </p>
+            </div>
+          </div>
+
+          <h3 class="title is-5">A few seconds replace 3D</h3>
+          <p>
+            Panel (b) of the teaser shows the mechanism. Labeling instantly, <span class="dnerf">GraphMem</span>
+            (70.9&nbsp;IDF1<sub>cov</sub>) is below streaming 3D (72.7). After 2&nbsp;s it is ahead (73.9); by
+            5&nbsp;s it is within 0.6 of offline 3D; its final labels (76.7) match offline 3D, which by contrast
+            needs all 24 minutes of the video before labeling anything.
           </p>
         </div>
       </div>
@@ -159,9 +265,24 @@
       <div class="column is-full-width">
         <h2 class="title is-3">Discussion</h2>
         <div class="content has-text-justified">
-          <p>
-            Problems encountered, failure cases, interesting findings, and future work.
-          </p>
+          <ul>
+            <li><b>When 3D is still needed.</b> On IT3DEgo, where scenes contain visually identical copies of objects,
+              appearance alone cannot tell instances apart and 3D position gives Whareformer a clear lead
+              (87.9 vs.&nbsp;76.9 IDF1). Metric 3D matters exactly when copies differ only in where they sit.</li>
+            <li><b>What actually limits open-world persistence.</b> Moving from ground-truth boxes to SAM detections
+              costs both <span class="dnerf">GraphMem</span> and Whareformer about the same; missed detections are the
+              largest loss for both. Lowering the detector threshold raises coverage from 77% to 82% and lifts mPCL by
+              1.7 with the method unchanged.</li>
+            <li><b>Box metrics hide memory impurity.</b> An oracle junk filter leaves IDF1 and mPCL flat but more than
+              doubles last-seen accuracy (26.6% &rarr; 56.5%). A learned identity merger that improved box metrics
+              made last-seen answers 5.6 points worse, so we rejected it: memory changes must be judged on
+              whole-memory queries.</li>
+            <li><b>Adding 3D did not help.</b> Ray-consistency gating from streaming TTT3R poses lowered mPCL, and none of
+              six re-tuned offline-pose variants significantly beat <span class="dnerf">GraphMem</span>.</li>
+            <li><b>Future work.</b> A perfect verifier among the top-5 memory candidates would add +4.9 IDF1<sub>cov</sub>.
+              Lightweight two-view keypoint matching on candidate crops could supply that evidence while keeping the
+              memory pose-free.</li>
+          </ul>
         </div>
       </div>
     </div>
@@ -187,8 +308,18 @@
         <h2 class="title is-3">References</h2>
         <div class="content">
           <ol>
-            <li>Reference 1.</li>
+            <li>C. Plizzari, S. Goel, T. Perrett, J. Chalk, A. Kanazawa, D. Damen. Spatial Cognition from Egocentric Video: Out of Sight, Not Out of Mind. <i>3DV</i>, 2025.</li>
+            <li>J. Chalk, S. Sinha, D. Damen, Y. Kalantidis, D. Larlus. Whareformer: Learning to Track What is Where in Long Egocentric Videos. <i>ECCV</i>, 2026.</li>
+            <li>V. Tschernezki et al. EPIC Fields: Marrying 3D Geometry and Video Understanding. <i>NeurIPS Datasets and Benchmarks</i>, 2023.</li>
+            <li>D. Damen et al. Rescaling Egocentric Vision: Collection, Pipeline and Challenges for EPIC-KITCHENS-100. <i>IJCV</i>, 2022.</li>
+            <li>T. Perrett et al. HD-EPIC: A Highly-Detailed Egocentric Video Dataset. <i>CVPR</i>, 2025.</li>
+            <li>Y. Zhao, H. Ma, S. Kong, C. Fowlkes. Instance Tracking in 3D Scenes from Egocentric Videos (IT3DEgo). <i>CVPR</i>, 2024.</li>
+            <li>Q. Wang, Y. Zhang, A. Holynski, A. A. Efros, A. Kanazawa. Continuous 3D Perception Model with Persistent State (CUT3R). <i>CVPR</i>, 2025.</li>
+            <li>X. Chen, Y. Chen, Y. Xiu, A. Geiger, A. Chen. TTT3R: 3D Reconstruction as Test-Time Training. <i>ICLR</i>, 2026.</li>
+            <li>N. Carion et al. SAM 3: Segment Anything with Concepts. <i>ICLR</i>, 2026.</li>
+            <li>M. Oquab et al. DINOv2: Learning Robust Visual Features without Supervision. <i>TMLR</i>, 2024.</li>
           </ol>
+          <p>The full reference list is in the <a href="./static/files/paper.pdf">paper</a>.</p>
         </div>
       </div>
     </div>
